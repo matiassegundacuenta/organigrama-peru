@@ -1,9 +1,11 @@
 import type { ELK, ElkNode } from 'elkjs/lib/elk-api'
+import { chartDesign, chartScale, chartSpacing } from '../config/chartDesign'
 import type { OrganizationView } from '../types/organizationView'
 import type { VisualEdge, VisualModel, VisualNode } from '../types/visualModel'
 import { buildVisualGraph, type MeasureText } from './visualModel'
+import { compactLayout } from './compactLayout'
 
-const gap = 32
+const { peer, mainLevels, margin, clearance } = chartSpacing
 
 function hierarchyGraph(nodes: VisualNode[], edges: VisualEdge[]): ElkNode {
   const children: ElkNode[] = nodes.map(({ id, width, height }) => ({ id, width, height }))
@@ -33,8 +35,9 @@ function hierarchyGraph(nodes: VisualNode[], edges: VisualEdge[]): ElkNode {
       'elk.separateConnectedComponents': 'false',
       'elk.layered.layering.strategy': 'LONGEST_PATH_SOURCE',
       'elk.layered.nodePlacement.bk.fixedAlignment': 'BALANCED',
-      'elk.spacing.nodeNode': String(gap), 'elk.layered.spacing.nodeNodeBetweenLayers': '48',
-      'elk.layered.spacing.edgeNodeBetweenLayers': '20',
+      'elk.padding': `[top=${margin},left=${margin},bottom=${margin},right=${margin}]`,
+      'elk.spacing.nodeNode': String(peer), 'elk.layered.spacing.nodeNodeBetweenLayers': String(mainLevels),
+      'elk.layered.spacing.edgeNodeBetweenLayers': String(mainLevels / 2 - clearance),
     },
   }
 }
@@ -53,7 +56,7 @@ function routeFunctional(nodes: VisualNode[], edges: VisualEdge[], right: number
   const ordered = [...rows.keys()].sort((a, b) => a - b)
   const lane = (key: number) => {
     const row = rows.get(key)!
-    return row.top - 10 - 9 * row.count++
+    return row.top - clearance - (clearance + chartSpacing.functionalLane) * row.count++
   }
   const functional = edges.filter(edge => edge.type === 'functional')
   const paths = functional.map(edge => {
@@ -71,7 +74,7 @@ function routeFunctional(nodes: VisualNode[], edges: VisualEdge[], right: number
   const offsets = new Map<number, number>()
   let offset = 0
   for (const key of ordered) {
-    offset += Math.max(0, rows.get(key)!.count - 1) * 9
+    offset += Math.max(0, rows.get(key)!.count - 1) * (clearance + chartSpacing.functionalLane)
     offsets.set(key, offset)
   }
   const shift = new Map(nodes.map(node => [node.id, offsets.get(rowKeys.get(node.id)!)!]))
@@ -91,7 +94,7 @@ function routeFunctional(nodes: VisualNode[], edges: VisualEdge[], right: number
     const y1 = adjacent ? y2 : start + shift.get(source.id)!
     edge.points = [{ x: x1, y: source.y + (adjacent ? source.height : 0) }, { x: x1, y: y1 }]
     if (y1 !== y2) {
-      right += 14
+      right += chartSpacing.trunk
       edge.points.push({ x: right, y: y1 }, { x: right, y: y2 })
     }
     edge.points.push({ x: x2, y: y2 }, { x: x2, y: target.y })
@@ -99,10 +102,9 @@ function routeFunctional(nodes: VisualNode[], edges: VisualEdge[], right: number
   return right
 }
 
-export async function layoutOrganization(
-  view: OrganizationView, elk: Pick<ELK, 'layout'>, measure: MeasureText,
+async function layoutWithElk(
+  model: ReturnType<typeof buildVisualGraph>, elk: Pick<ELK, 'layout'>,
 ): Promise<VisualModel> {
-  const model = buildVisualGraph(view, measure)
   const { nodes, edges } = model
   if (!nodes.length) return { ...model, width: 0, height: 0 }
   const solid = edges.filter(edge => edge.type === 'hierarchical')
@@ -142,14 +144,14 @@ export async function layoutOrganization(
     }
     for (const node of nodes) {
       if (positions.has(node.id)) continue
-      node.x = right + gap
+      node.x = right + peer
       node.y = top.y + top.height - node.height
       rowKeys.set(node.id, rowKeys.get(top.id)!)
       right = node.x + node.width
     }
     right = routeFunctional(nodes, edges, right, rowKeys)
   }
-  let minY = nodes.reduce((min, node) => Math.min(min, node.y - 12), 0)
+  let minY = nodes.reduce((min, node) => Math.min(min, node.y - margin), 0)
   for (const edge of edges) for (const point of edge.points) minY = Math.min(minY, point.y - 2)
   let height = 0
   for (const node of nodes) {
@@ -157,5 +159,28 @@ export async function layoutOrganization(
     height = Math.max(height, node.y + node.height)
   }
   for (const edge of edges) for (const point of edge.points) point.y -= minY
-  return { ...model, width: right + 12, height: height + 12 }
+  return { ...model, width: right + margin, height: height + margin }
+}
+
+export function layoutHorizontal(view: OrganizationView, elk: Pick<ELK, 'layout'>, measure: MeasureText) {
+  return layoutWithElk(buildVisualGraph(view, measure), elk)
+}
+
+export async function layoutOrganization(
+  view: OrganizationView, elk: Pick<ELK, 'layout'>, measure: MeasureText,
+): Promise<VisualModel> {
+  const model = buildVisualGraph(view, measure)
+  const solid = model.edges.filter(edge => edge.type === 'hierarchical')
+  const managers = new Set(solid.map(edge => edge.source))
+  const nested = solid.some(edge => managers.has(edge.target))
+  // En un árbol único con varias generaciones no hay desfases de entradas
+  // que recuperar de ELK. Evitar calcular dos veces todas sus posiciones.
+  if (nested && solid.length === model.nodes.length - 1) {
+    return compactLayout({ ...model, width: 0, height: 0 })
+  }
+  const horizontal = await layoutWithElk(model, elk)
+  if (!horizontal.nodes.length || (!nested && chartScale(horizontal.width, horizontal.height) >= chartDesign.minReadableZoom)) {
+    return horizontal
+  }
+  return compactLayout(horizontal)
 }

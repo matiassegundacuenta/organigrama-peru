@@ -6,9 +6,9 @@ import { headers, type ImportResult } from './types/employee'
 import './App.css'
 
 const pages = {
-  upload: 'Cargar FTE', check: 'Validación', tree: 'Organigramas', download: 'Exportación',
+  upload: 'Cargar FTE', tree: 'Organigramas',
 }
-type Page = keyof typeof pages
+export type Page = keyof typeof pages
 type Session =
   | { state: 'empty' }
   | { state: 'loading'; file: File }
@@ -45,7 +45,6 @@ function App() {
       if (token !== request.current) return
       const result = importXlsx(buffer, { sheet })
       setSession({ state: 'loaded', file, result, token })
-      if (result.status === 'processed') setPage('check')
     } catch {
       if (token === request.current) {
         setSession({ state: 'error', message: 'No se pudo leer el archivo. Vuelve a seleccionarlo.' })
@@ -77,12 +76,17 @@ function App() {
       </header>
       <div className="content">
         <h1>{pages[page]}</h1>
+        {session.state === 'loading' && <p role="status">Procesando {file?.name}…</p>}
+        {session.state === 'loaded' && session.result.status === 'processed' ?
+          <Review key={session.token} sheet={session.result} filename={session.file.name}
+            superiors={superiors} changeSuperior={changeSuperior} page={page} navigate={setPage} /> :
+          page === 'tree' && session.state !== 'loading' && <section className="panel">
+            <p>Carga el Excel mensual para generar organigramas.</p>
+            <button className="primary" onClick={() => setPage('upload')}>Cargar FTE</button>
+          </section>}
         <div hidden={page !== 'upload'}>
-          <p>Importa el Excel mensual para validar los datos y reconstruir la estructura organizacional.</p>
-          {result?.status === 'processed' && <div className="panel bar">
-            <strong>{file?.name} · {result.sheet}</strong>
-            <button onClick={() => setPage('check')}>Ver validación</button>
-          </div>}
+          {result?.status !== 'processed' &&
+            <p>Importa el Excel mensual para validar los datos y reconstruir la estructura organizacional.</p>}
           <section className="panel">
             <h2><Icon name="file" />Archivo mensual</h2>
             <div className={dragging ? 'drop active' : 'drop'}
@@ -102,7 +106,7 @@ function App() {
                 if (event.target.files?.length) void load(event.target.files)
                 event.target.value = ''
               }} />
-              <button className="primary" onClick={() => input.current?.click()}>
+              <button className={result?.status === 'processed' ? undefined : 'primary'} onClick={() => input.current?.click()}>
                 <Icon name="folder" />{result?.status === 'processed' ? 'Reemplazar archivo' : 'Seleccionar archivo'}
               </button>
               <small>Formato admitido · Excel (.xlsx)</small>
@@ -126,21 +130,6 @@ function App() {
             <div className="chips">{Object.values(headers).map(label => <span key={label}>{label}</span>)}</div>
           </section>
         </div>
-        {session.state === 'loading' && <p role="status">Procesando {file?.name}…</p>}
-        {session.state === 'loaded' && session.result.status === 'processed' ?
-          <Review key={session.token} sheet={session.result} filename={session.file.name}
-            superiors={superiors} changeSuperior={changeSuperior}
-            page={page} navigate={setPage} replace={() => setPage('upload')} /> :
-          (page === 'check' || page === 'tree') && session.state !== 'loading' && <section className="panel">
-            <p>Completa la carga del FTE para {page === 'tree' ? 'generar organigramas' : 'revisar los resultados'}.</p>
-            <button onClick={() => setPage('upload')}>Cargar FTE</button>
-          </section>}
-        {page === 'download' &&
-          <section className="panel">
-            <p>En Organigramas, elige la vista y pulsa «Exportar PowerPoint (.pptx)».
-              Las cajas y los textos son editables. Si mueves una caja, ajusta sus líneas manualmente.</p>
-            <button onClick={() => setPage('tree')}>Ir a Organigramas</button>
-          </section>}
       </div>
     </main>
   </>

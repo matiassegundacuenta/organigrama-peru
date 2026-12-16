@@ -2,22 +2,16 @@ import PptxGenJS from 'pptxgenjs'
 import { chartDesign } from '../config/chartDesign'
 import type { MeasureText } from '../layout/visualModel'
 import type { VisualEdge, VisualModel, VisualNode } from '../types/visualModel'
+import { contentWidth, headingHeight, inset, powerPointLayout, type Placement } from './powerPointLayout'
 
-const { slide, colors, font, box, line, minFontPt } = chartDesign
-// LAYOUT_WIDE mide 13⅓ × 7½ pulgadas. El modelo y el marco comparten la misma escala.
-const inches = (px: number) => px * 7.5 / slide.height
-const points = (px: number) => inches(px) * 72
+const { slide, colors, font, box, line } = chartDesign
 const hex = (color: string) => color.slice(1)
-const inset = slide.margin + slide.frame
-const contentWidth = slide.width - 2 * inset
-const headingHeight = font.title * 1.5
-const contentHeight = slide.height - 2 * inset - headingHeight - font.line
 const textStyle = {
   fontFace: font.family.split(',')[0], lang: 'es-PE', align: 'center', valign: 'middle',
   margin: 0, wrap: false, paraSpaceBefore: 0, paraSpaceAfter: 0,
 } as const
 
-function addFrame(page: PptxGenJS.Slide) {
+function addFrame(page: PptxGenJS.Slide, inches: Placement['inches']) {
   const { width, height, frame } = slide
   function strip(x: number, y: number, w: number, h: number, color: string) {
     page.addShape('rect', {
@@ -35,20 +29,6 @@ function addFrame(page: PptxGenJS.Slide) {
     strip(frame + start + inner / 4, y, inner * 0.75 - start, frame, colors.frameViolet)
   }
 }
-
-function placement(model: VisualModel) {
-  const scale = Math.min(contentWidth / model.width, contentHeight / model.height, 1.25)
-  const left = (slide.width - model.width * scale) / 2
-  const top = inset + headingHeight + (contentHeight - model.height * scale) / 2
-  return {
-    scale,
-    x: (x: number) => inches(left + x * scale),
-    y: (y: number) => inches(top + y * scale),
-    size: (px: number) => inches(px * scale),
-    pt: (px: number) => points(px * scale),
-  }
-}
-type Placement = ReturnType<typeof placement>
 
 function addEdge(page: PptxGenJS.Slide, edge: VisualEdge, index: number, fit: Placement) {
   const { type, points } = edge
@@ -82,39 +62,33 @@ function addBox(page: PptxGenJS.Slide, node: VisualNode, index: number, fit: Pla
     ...node.subtitle.map(text => ({ text, size: font.regular, bold: false })),
     ...node.note.split('\n').filter(Boolean).map(text => ({ text, size: font.note, bold: false })),
   ]
+  const paddingY = Math.max(0, Math.min(box.paddingY, (node.height - rows.length * font.line) / 2))
   page.addText(rows.map(({ text, size, bold }, i) => ({
     text, options: { bold, fontSize: fit.pt(size), breakLine: i < rows.length - 1 },
   })), {
     ...textStyle, objectName: 'Caja ' + (index + 1), shape: 'rect',
     x: fit.x(node.x), y: fit.y(node.y), w: fit.size(node.width), h: fit.size(node.height),
     fill: { color: hex(colors[kind]) }, color: hex(kind === 'group' ? colors.groupText : colors.text),
+    margin: [fit.pt(box.paddingX), fit.pt(box.paddingX), fit.pt(paddingY), fit.pt(paddingY)],
     lineSpacing: fit.pt(font.line),
   })
 }
 
 export function createPowerPoint(model: VisualModel, title: string, measure: MeasureText) {
-  if (!model.nodes.length || model.incomplete || model.nodes.some(node => node.status !== 'valid')) {
-    return { warning: 'Solo se pueden exportar vistas completas. Revisa la validación y los filtros.' }
-  }
-  const fit = placement(model)
-  // measure utiliza los tamaños del modelo. Reservar el mismo espacio lateral que en las cajas.
-  const titleSize = Math.min(font.title, (contentWidth - 2 * box.paddingX) * font.bold / measure(title, true))
-  if (titleSize < font.title * chartDesign.minReadableZoom) {
-    return { warning: 'El título es demasiado largo para la diapositiva. Selecciona una vista con un título más corto.' }
-  }
-  const notesFit = model.nodes.every(node => !node.note || (fit.pt(font.note) >= minFontPt.note &&
-    node.note.split('\n').every(text => measure(text, false) * font.note / font.regular <= node.width - 2 * box.paddingX)))
-  if (fit.scale < chartDesign.minReadableZoom || fit.pt(font.regular) < minFontPt.body || !notesFit) {
-    return { warning: 'La vista no cabe de forma legible en una diapositiva. Selecciona una gerencia, un área o solo reportes directos.' }
-  }
-
+  const fit = powerPointLayout(model, title, measure)
+  if (fit.error !== undefined) return { warning: fit.error }
+  const { inches, points, titleSize, pageHeight } = fit
   const presentation = new PptxGenJS()
-  presentation.layout = 'LAYOUT_WIDE'
+  if (pageHeight === 7.5) presentation.layout = 'LAYOUT_WIDE'
+  else {
+    presentation.defineLayout({ name: 'Extended', width: inches(slide.width), height: pageHeight })
+    presentation.layout = 'Extended'
+  }
   presentation.title = title
   presentation.author = 'Organigrama Perú'
   const page = presentation.addSlide()
   page.background = { color: hex(colors.background) }
-  addFrame(page)
+  addFrame(page, inches)
   page.addText(title, {
     ...textStyle, objectName: 'Título', x: inches(inset), y: inches(inset),
     w: inches(contentWidth), h: inches(headingHeight), bold: true,
@@ -127,5 +101,5 @@ export function createPowerPoint(model: VisualModel, title: string, measure: Mea
     ...textStyle, objectName: 'Resumen', x: inches(inset), y: inches(slide.height - inset - font.line),
     w: inches(contentWidth), h: inches(font.line), fontSize: points(font.note), color: hex(colors.context),
   })
-  return { presentation }
+  return { presentation, warning: fit.notice }
 }

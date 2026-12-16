@@ -1,4 +1,4 @@
-import { chartDesign } from '../config/chartDesign'
+import { chartDesign, chartSpacing, contentWidth } from '../config/chartDesign'
 import type { OrganizationView, ViewNode } from '../types/organizationView'
 import type { VisualEdge, VisualNode } from '../types/visualModel'
 
@@ -57,6 +57,28 @@ function box(node: ViewNode, measure: MeasureText, functional: Set<string>, root
   }
 }
 
+// Si las hojas en fila ya desbordan el ancho legible, recuperar solo
+// espacio interior sobrante. Todas las cajas conservan el mismo ancho,
+// los saltos originales y la altura completa de cada línea.
+function fitBoxes(nodes: VisualNode[], edges: VisualEdge[], measure: MeasureText) {
+  const managers = new Set(edges.filter(e => e.type === 'hierarchical').map(e => e.source))
+  const leaves = nodes.filter(n => n.quantity && !managers.has(n.id)).length
+  const { peer, minBoxWidth, textReserve, densePaddingY } = chartSpacing
+  if ((leaves * width + (leaves - 1) * peer) * chartDesign.minReadableZoom <= contentWidth) return
+  const { regular, note } = chartDesign.font
+  let widest = 0
+  for (const node of nodes) {
+    for (const text of node.title) widest = Math.max(widest, measure(text, true))
+    for (const text of node.subtitle) widest = Math.max(widest, measure(text, false))
+    for (const text of node.note.split('\n')) widest = Math.max(widest, measure(text, false) * note / regular)
+  }
+  const required = 2 * Math.ceil((widest + textReserve) / 2) + 2 * paddingX
+  for (const node of nodes) {
+    node.width = Math.min(width, Math.max(minBoxWidth, required))
+    node.height -= 2 * (paddingY - densePaddingY)
+  }
+}
+
 export function buildVisualGraph(view: OrganizationView, measure: MeasureText) {
   const functional = new Set(view.connections.filter(edge => edge.type === 'functional').map(edge => edge.employeeId))
   const roots = new Set(view.rootIds)
@@ -90,5 +112,7 @@ export function buildVisualGraph(view: OrganizationView, measure: MeasureText) {
     if (edge) edge.connections.push(connection)
     else edges.set(id, { id, type, source, target, connections: [connection], points: [] })
   }
-  return { nodes, edges: [...edges.values()], employeeCount: view.employeeCount, incomplete: view.incomplete }
+  const links = [...edges.values()]
+  fitBoxes(nodes, links, measure)
+  return { nodes, edges: links, employeeCount: view.employeeCount, incomplete: view.incomplete }
 }

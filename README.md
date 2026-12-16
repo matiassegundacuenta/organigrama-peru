@@ -4,9 +4,13 @@
 
 En **Organigramas**, selecciona una vista completa y pulsa **Exportar PowerPoint (.pptx)**.
 Se descarga una diapositiva 16:9 con toda la selección, independientemente del zoom y del desplazamiento.
-Si no cabe, reduce el alcance a una gerencia, un área o los reportes directos.
-Los mínimos de las cajas son 10 pt para el texto principal y 9 pt para las notas, configurables en
-`src/config/chartDesign.ts`. Las vistas incompletas tienen la descarga deshabilitada.
+El organigrama se centra y se ajusta proporcionalmente. Los umbrales de 10 pt para texto principal
+y 9 pt para notas de `src/config/chartDesign.ts` son informativos. Si aparece el aviso, puedes
+descargar el archivo y ampliar la vista con el zoom de PowerPoint. Las vistas incompletas siguen bloqueadas.
+
+Si el ajuste requiere fuentes menores de [1 pt](https://schemas.liquid-technologies.com/librarydocs/officeopenxml/2006/st_textfontsize.html),
+se amplía toda la diapositiva a [56 pulgadas de ancho](https://support.microsoft.com/en-us/powerpoint/change-the-size-of-your-powerpoint-slides)
+manteniendo el formato 16:9. Si aún se supera ese límite, la aplicación indica que debes reducir la selección.
 
 Cada caja y su texto forman un único objeto editable. PptxGenJS 4.0.1 genera líneas y trazados
 editables independientes. Al mover una caja en PowerPoint hay que ajustar sus líneas manualmente.

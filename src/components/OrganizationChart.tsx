@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import ElkConstructor, { type ELK } from 'elkjs/lib/elk-api'
 import workerUrl from 'elkjs/lib/elk-worker.min.js?url'
 import { chartDesign } from '../config/chartDesign'
 import { buildOrganizationView, divisionSuperiors } from '../engine/organizationView'
 import { normalizeText } from '../engine/validation'
+import { powerPointLayout } from '../exporters/powerPointLayout'
 import { layoutOrganization } from '../layout/layoutOrganization'
 import type { MeasureText } from '../layout/visualModel'
 import type { HierarchyResult } from '../types/hierarchy'
@@ -65,8 +66,9 @@ function useLayout(view: OrganizationView) {
   return result?.view === view ? result.layout : undefined
 }
 
-function PowerPointButton({ layout, title }: { layout?: LayoutResult; title: string }) {
+export function PowerPointButton({ layout, title }: { layout?: LayoutResult; title: string }) {
   const [busy, setBusy] = useState(false)
+  const fit = useMemo(() => layout && powerPointLayout(layout.model, title, layout.measure), [layout, title])
   const [warning, setWarning] = useState('')
   async function download() {
     if (!layout || busy) return
@@ -84,10 +86,12 @@ function PowerPointButton({ layout, title }: { layout?: LayoutResult; title: str
     }
   }
   return <>
-    <button className="primary" disabled={!layout || layout.model.incomplete || busy} onClick={download}>
+    <button className="primary" disabled={!fit || !!fit.error || busy} onClick={download}>
       {busy ? 'Generando PowerPoint…' : 'Exportar PowerPoint (.pptx)'}
     </button>
-    {warning && <div className="chart-warning warning" role="alert">{warning}</div>}
+    {fit?.notice && <small role="status">{fit.notice}</small>}
+    {(warning || (fit?.error && !layout?.model.incomplete)) &&
+      <div className="chart-warning warning" role="alert">{warning || fit?.error}</div>}
   </>
 }
 
@@ -127,17 +131,24 @@ function SuperiorPicker({ graph, division, confirmed, change }: {
   </div>
 }
 
-export default function OrganizationChart({ graph, review, superiors, changeSuperior }: {
-  graph: HierarchyResult; review: () => void
+export interface ChartFilters {
+  kind: ViewOptions['kind']
+  selectedDivision: string
+  selectedArea: string
+  direct: boolean
+  relative: boolean
+  presentation: boolean
+}
+
+export default function OrganizationChart({ graph, children, filters, setFilters, superiors, changeSuperior }: {
+  graph: HierarchyResult; children: ReactNode
+  filters: ChartFilters; setFilters: (filters: ChartFilters) => void
   superiors: ReadonlyMap<string, string>; changeSuperior: (division: string, id: string) => void
 }) {
-  const [kind, setKind] = useState<ViewOptions['kind']>(graph.rootIds.length ? 'corporate' : 'division')
-  const [selectedDivision, setDivision] = useState('')
-  const [selectedArea, setArea] = useState('')
-  const [direct, setDirect] = useState(false)
-  const [relative, setRelative] = useState(true)
+  const { kind, selectedDivision, selectedArea, direct, relative, presentation } = filters
+  const advanced = useRef<HTMLDetailsElement>(null)
+  const [showOptions, setShowOptions] = useState(false)
   const [expanded, setExpanded] = useState(false)
-  const [presentation, setPresentation] = useState(false)
   const panel = useRef<HTMLElement>(null)
   const divisions = useMemo(() => choices(graph.employees.map(e => e.original.division)), [graph])
   const division = selectedDivision || divisions[0]
@@ -152,6 +163,8 @@ export default function OrganizationChart({ graph, review, superiors, changeSupe
   const view = useMemo(() => buildOrganizationView(graph, {
     kind, division, area, levels, superiorId, reports: direct ? 'direct' : 'all',
   }), [graph, kind, division, area, levels, direct, superiorId])
+  const needsRoots = levels === 'corporate' && !graph.rootIds.length
+  const errors = view.issues.filter(issue => issue.severity === 'error').length
   const contextCount = view.nodes.filter(node => node.kind === 'context').length + view.externalManagers.length
   const layout = useLayout(view)
   const selection = JSON.stringify([kind, division, area, direct, levels, superiorId])
@@ -178,51 +191,66 @@ export default function OrganizationChart({ graph, review, superiors, changeSupe
   return <section ref={panel} style={designStyle} className={expanded ? 'chart expanded' : 'chart'} aria-label="Organigrama">
     <div className="chart-filters">
       <label>Vista
-        <select value={kind} onChange={event => setKind(event.target.value as ViewOptions['kind'])}>
+        <select value={kind} onChange={event => setFilters({ ...filters, kind: event.target.value as ViewOptions['kind'] })}>
           <option value="corporate">Corporativa</option>
           <option value="division">Por gerencia</option>
           <option value="area">Por área</option>
         </select>
       </label>
       {kind !== 'corporate' && <label>Gerencia
-        <select value={division} onChange={event => { setDivision(event.target.value); setArea('') }}>
+        <select value={division} onChange={event => setFilters({ ...filters, selectedDivision: event.target.value, selectedArea: '' })}>
           {divisions.map(value => <option key={value}>{value}</option>)}
         </select>
       </label>}
       {kind === 'area' && <label>Área
-        <select value={area} onChange={event => setArea(event.target.value)}>
+        <select value={area} onChange={event => setFilters({ ...filters, selectedArea: event.target.value })}>
           {areas.map(value => <option key={value}>{value}</option>)}
         </select>
       </label>}
       <label>Alcance
-        <select value={direct ? 'direct' : 'all'} onChange={event => setDirect(event.target.value === 'direct')}>
+        <select value={direct ? 'direct' : 'all'} onChange={event => setFilters({ ...filters, direct: event.target.value === 'direct' })}>
           <option value="all">Todos los niveles</option>
           <option value="direct">Reportes directos</option>
         </select>
       </label>
-      {kind !== 'corporate' && <label className="chart-relative">
-        <input type="checkbox" checked={relative} onChange={event => setRelative(event.target.checked)} />
-        Reiniciar niveles desde la raíz de la vista
-      </label>}
     </div>
-    {kind === 'division' && <SuperiorPicker key={JSON.stringify([division, superiorId])}
-      graph={graph} division={division} confirmed={superiorId} change={id => changeSuperior(division, id)} />}
+    {needsRoots && <div className="chart-warning warning" role="status">
+      <span><strong>Estructura incompleta. Exportación deshabilitada.</strong> Confirma las raíces para usar los niveles corporativos.
+        {kind !== 'corporate' && ' También puedes reiniciar los niveles desde la raíz de esta vista.'}</span>
+      {!showOptions && <button onClick={() => {
+        if (advanced.current) {
+          advanced.current.open = true
+          advanced.current.querySelector('summary')?.focus()
+        }
+      }}>Configurar raíces corporativas</button>}
+    </div>}
+    <details ref={advanced} className="advanced" onToggle={event => setShowOptions(event.currentTarget.open)}>
+      <summary>Opciones avanzadas</summary>
+      {kind !== 'corporate' && <div className="chart-filters">
+        <label className="chart-relative">
+          <input type="checkbox" checked={relative}
+            onChange={event => setFilters({ ...filters, relative: event.target.checked })} />
+          Reiniciar niveles desde la raíz de la vista
+        </label>
+      </div>}
+      {kind === 'division' && <SuperiorPicker key={JSON.stringify([division, superiorId, graph.rootIds])}
+        graph={graph} division={division} confirmed={superiorId} change={id => changeSuperior(division, id)} />}
+      {showOptions && levels === 'corporate' && children}
+    </details>
     {view.invalidSuperior && <div className="chart-warning warning" role="alert">
-      El líder guardado ya no es un ancestro válido. Se muestra la gerencia original. Selecciona otro líder o restablécelo.
+      El líder guardado ya no es un ancestro válido. Se muestra la gerencia original. Selecciona otro líder en Opciones avanzadas o restablécelo.
     </div>}
-    {kind !== 'corporate' && <div className="chart-bar">
-      {view.issues.length ? <details>
-        <summary>Incidencias de la vista ({view.issues.length})</summary>
-        <ul>{view.issues.map((issue, index) => <li key={index}>
-          {issue.code} · {'row' in issue && `Fila ${issue.row} · `}{issue.description}
-        </li>)}</ul>
-      </details> : <span>Sin incidencias locales</span>}
-      <span>Otras incidencias generales: {view.generalIssueCount}</span>
-      {!view.incomplete && <button onClick={review}>Ir a Validación</button>}
-    </div>}
-    {view.incomplete && <div className="chart-warning warning" role="status">
+    {view.incomplete && !needsRoots && <div className="chart-warning warning" role="status">
       <span><strong>Estructura incompleta. Exportación deshabilitada.</strong> {warnings(view)}</span>
-      <button onClick={review}>Ir a Validación</button>
+    </div>}
+    {view.issues.length > 0 && <div className="chart-bar">
+      <span className={errors ? 'error' : 'warning'}>Errores: {errors} · Advertencias: {view.issues.length - errors}</span>
+      <details key={selection}>
+        <summary>Ver detalles</summary>
+        <ul className="scroll">{view.issues.map((issue, index) => <li key={index}>
+          <strong>{issue.severity === 'error' ? 'Error' : 'Advertencia'}</strong> · {issue.code} · {'row' in issue && `Fila ${issue.row} · `}{issue.description}
+        </li>)}</ul>
+      </details>
     </div>}
     <div className="chart-bar">
       <strong>{view.employeeCount} {view.employeeCount === 1 ? 'colaborador' : 'colaboradores'}</strong>
@@ -230,7 +258,7 @@ export default function OrganizationChart({ graph, review, superiors, changeSupe
       {view.otherDivisionIds.length > 0 && <span>De otras gerencias: {view.otherDivisionIds.length}</span>}
       <span className="chart-key">Jerárquica</span>
       <span className="chart-key dotted">Funcional</span>
-      <button onClick={() => setPresentation(!presentation)} aria-pressed={presentation}>
+      <button onClick={() => setFilters({ ...filters, presentation: !presentation })} aria-pressed={presentation}>
         {presentation ? 'Volver a vista interactiva' : 'Presentación 16:9'}
       </button>
       <button onClick={toggleScreen} aria-pressed={expanded}>
@@ -238,8 +266,11 @@ export default function OrganizationChart({ graph, review, superiors, changeSupe
           <path d="M1 6V1H6M10 1H15V6M15 10V15H10M6 15H1V10" />
         </svg>{expanded ? 'Salir de pantalla completa' : 'Pantalla completa'}
       </button>
-      <PowerPointButton key={selection} layout={layout === 'error' ? undefined : layout} title={heading} />
+      <PowerPointButton key={JSON.stringify([selection, graph.rootIds])} layout={layout === 'error' ? undefined : layout} title={heading} />
     </div>
+    {layout && layout !== 'error' && !view.incomplete && <small className="chart-bar">
+      Las cajas y los textos son editables. Si mueves una caja en PowerPoint, ajusta sus líneas manualmente.
+    </small>}
     <div className={presentation ? 'chart-stage presentation' : 'chart-stage'}>
       <div className="chart-page">
         <h2>{heading}</h2>

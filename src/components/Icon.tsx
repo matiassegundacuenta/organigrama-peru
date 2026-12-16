@@ -1,8 +1,6 @@
 const paths = {
   upload: 'M12 16V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5',
-  check: 'M9 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3M9 2h6v4H9zM8 14l3 3 5-6',
   tree: 'M9 2h6v6H9zM2 16h6v6H2zM16 16h6v6h-6zM12 8v4M5 16v-4h14v4',
-  download: 'M12 3v13m-5-5 5 5 5-5M4 16v4h16v-4',
   shield: 'M12 2 3.5 5v6q0 7 8.5 11 8.5-4 8.5-11V5zM8.5 12l2.5 2.5 5-5',
   table: 'M3 4h18v16H3zM3 10h18M9 10v10m6-10v10',
   file: 'M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h6',

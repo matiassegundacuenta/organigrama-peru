@@ -26,7 +26,6 @@ nav button {
 }
 nav button:hover { background: #ffffff12 }
 nav button[aria-current] { background: #1c65d6; color: white }
-nav small { margin-left: auto; color: #c3d3eb; font-size: 10px; padding: 3px 5px; background: #ffffff13; border-radius: 5px }
 footer {
   margin: auto 8px 0;
   border-top: 1px solid #ffffff26;
@@ -48,7 +47,8 @@ header b { font-size: 20px; color: #9badc4 }
 .local { color: #097555; background: #e9f8f2; padding: 6px 12px; border-radius: 22px; font-size: 13px; font-weight: 600; gap: 6px }
 .local svg { width: 17px }
 .content { width: 90%; max-width: 1060px; margin: 36px auto 60px }
-.panel, .metrics > div {
+summary { cursor: pointer; color: #175dc7; font-weight: 600; padding: 10px 0 }
+.panel {
   margin-top: 24px;
   padding: 26px 30px;
   border: 1px solid #dde5ef;
@@ -81,6 +81,7 @@ header b { font-size: 20px; color: #9badc4 }
 .success { color: #096649; background: #dff7ee }
 .warning { color: #87500b; background: #fff2d8 }
 .metrics { display: grid; grid-template-columns: repeat(4,1fr); gap: 14px; margin-bottom: 10px; color: #526882 }
+.metrics > div { background: #f7faff; border-radius: 10px; padding: 10px 14px }
 .metrics strong { display: block; color: #143767; font-size: 28px }
 .metrics + p { font-size: 13px }
 input[type=search] { width: 100%; border-radius: 8px; border: 1px solid #ccd8e9; padding: 10px; margin-top: 14px }
@@ -97,9 +98,8 @@ td span { font-size: 13px; font-weight: 600; padding: 4px 8px; border-radius: 6p
 @media (max-width: 1020px) {
   aside { position: static; width: auto; padding: 16px }
   .brand { margin-bottom: 14px }
-  nav { grid-template-columns: repeat(4,1fr); margin: 0 }
+  nav { grid-template-columns: repeat(2,1fr); margin: 0 }
   nav button { flex-direction: column; gap: 4px; padding: 8px 0; justify-content: start }
-  nav small { margin: 0 }
   footer { display: none }
   main { margin: 0 }
   header { height: 52px }
@@ -111,8 +111,7 @@ td span { font-size: 13px; font-weight: 600; padding: 4px 8px; border-radius: 6p
   nav { gap: 2px }
   nav button { font-size: 11px; letter-spacing: -.25px }
   .metrics { grid-template-columns: repeat(2,1fr); gap: 8px; margin-top: 12px }
-  .panel, .metrics > div { padding: 16px; margin-top: 16px }
-  .metrics > div { margin: 0 }
+  .panel { padding: 16px; margin-top: 16px }
   .drop { padding: 20px 6px }
   .drop strong { font-size: 16px }
   h1 { font-size: 26px }

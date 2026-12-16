@@ -14,3 +14,23 @@ export const chartDesign = {
   minFontPt: { body: 10, note: 9 },
   minReadableZoom: 0.85,
 } as const
+
+// Píxeles del modelo. Referencia de dos líneas con relleno: 224 × 70.
+export const chartSpacing = {
+  columnRow: 20, peer: 36, team: 68,
+  reports: 44, mainLevels: 48,
+  trunk: 18, clearance: 6, margin: 26,
+  functionalLane: 3, functionalLanes: 3,
+  minBoxWidth: 184, densePaddingY: 9, textReserve: 8,
+} as const
+
+// El motor y el PPTX comparan el mismo rectángulo útil del lienzo 16:9.
+const { slide, font } = chartDesign
+export const inset = slide.margin + slide.frame
+export const contentWidth = slide.width - 2 * inset
+export const headingHeight = font.title * 1.5
+export const contentHeight = slide.height - 2 * inset - headingHeight - font.line
+
+export function chartScale(width: number, height: number) {
+  return Math.min(contentWidth / width, contentHeight / height, 1.25)
+}

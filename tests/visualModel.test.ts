@@ -3,7 +3,9 @@ import ELK from 'elkjs/lib/elk.bundled'
 import { buildHierarchy } from '../src/engine/hierarchy'
 import { buildOrganizationView } from '../src/engine/organizationView'
 import { mapFields, validateEmployees } from '../src/engine/validation'
-import { layoutOrganization } from '../src/layout/layoutOrganization'
+import { layoutHorizontal, layoutOrganization } from '../src/layout/layoutOrganization'
+import { buildVisualGraph } from '../src/layout/visualModel'
+import { coordinators, direct, teams } from './hybridCases'
 import { fields } from '../src/types/employee'
 import type { ViewOptions } from '../src/types/organizationView'
 import type { VisualModel } from '../src/types/visualModel'
@@ -30,11 +32,8 @@ function checkGeometry({ nodes, edges, width, height }: VisualModel) {
   expect(new Set(edges.map(edge => edge.id)).size).toBe(edges.length)
   for (const node of nodes) {
     expect(node.x >= 0 && node.y >= 0 && node.x + node.width <= width && node.y + node.height <= height).toBe(true)
-    for (const other of nodes) {
-      if (node === other) continue
-      expect(node.x + node.width <= other.x || other.x + other.width <= node.x ||
-        node.y + node.height <= other.y || other.y + other.height <= node.y).toBe(true)
-    }
+    expect(nodes.find(other => node !== other && node.x + node.width > other.x && other.x + other.width > node.x &&
+      node.y + node.height > other.y && other.y + other.height > node.y)).toBeUndefined()
   }
   for (const { source, target, points, type } of edges) {
     const from = byId.get(source)!
@@ -43,7 +42,12 @@ function checkGeometry({ nodes, edges, width, height }: VisualModel) {
     const end = points.at(-1)!
     expect(start.x >= from.x && start.x <= from.x + from.width).toBe(true)
     expect(end.x >= to.x && end.x <= to.x + to.width).toBe(true)
-    expect(end.y).toBe(to.y)
+    if (end.y !== to.y) {
+      expect(type).toBe('hierarchical')
+      expect(end).toEqual({ x: to.x, y: to.y + to.height / 2 })
+      expect(points.at(-2)!.x).toBeLessThan(to.x)
+      expect(points.at(-2)!.y).toBe(end.y)
+    }
     expect([from.y, from.y + from.height]).toContain(start.y)
     if (type === 'hierarchical') {
       expect(start.y).toBe(from.y + from.height)
@@ -53,10 +57,8 @@ function checkGeometry({ nodes, edges, width, height }: VisualModel) {
       const a = points[i]
       expect(a.x === b.x || a.y === b.y).toBe(true)
       expect(b.x >= 0 && b.x <= width && b.y >= 0 && b.y <= height).toBe(true)
-      for (const node of nodes) {
-        expect(Math.max(a.x, b.x) <= node.x || Math.min(a.x, b.x) >= node.x + node.width ||
-          Math.max(a.y, b.y) <= node.y || Math.min(a.y, b.y) >= node.y + node.height).toBe(true)
-      }
+      expect(nodes.find(node => Math.max(a.x, b.x) > node.x && Math.min(a.x, b.x) < node.x + node.width &&
+        Math.max(a.y, b.y) > node.y && Math.min(a.y, b.y) < node.y + node.height)).toBeUndefined()
     })
   }
 }
@@ -163,6 +165,80 @@ describe('Modelo visual y distribución ELK', () => {
     expect(box.subtitle.join('').replaceAll(' ', '')).toBe(text.replaceAll(' ', ''))
     expect(box.subtitle.every(line => measure(line) <= box.width - 24)).toBe(true)
     expect(box.height).toBeGreaterThan(model.nodes[1].height)
+    checkGeometry(model)
+  })
+})
+
+describe('Distribución híbrida', () => {
+  it('conserva la geometría de ELK en una vista pequeña', async () => {
+    const view = direct(3)
+    const model = await layoutOrganization(view, elk, measure)
+    expect(model).toEqual(await layoutHorizontal(view, elk, measure))
+    checkGeometry(model)
+  })
+
+  it.each(['base', 'context', 'local'] as const)('separa siete equipos con y sin superior (%s)', async variant => {
+    const view = coordinators(teams, variant === 'local' ? 1 : 2, variant)
+    const model = await layoutOrganization(view, elk, measure)
+    expect(model.incomplete).toBe(false)
+    checkGeometry(model)
+    const byMember = (id: string) => model.nodes.find(node => node.memberIds.includes(id))!
+    const managers = teams.map((_, i) => byMember('C' + i))
+    expect(new Set(managers.map(node => node.y)).size).toBe(1)
+    expect(new Set(managers.map(node => node.x)).size).toBe(7)
+    const leader = byMember('S')
+    expect(leader.x + leader.width / 2).toBe(model.width / 2)
+    if (variant !== 'local') {
+      expect(byMember('D').x).toBe(leader.x)
+      expect(byMember('D').y).toBeLessThan(leader.y)
+      expect(byMember('D').quantity).toBe(variant === 'context' ? 0 : 1)
+    }
+    managers.forEach((manager, i) => {
+      const group = model.edges.filter(edge => edge.source === manager.id)
+      expect(group).toHaveLength(teams[i])
+      expect(new Set(group.map(edge => edge.points.at(-2)!.x)).size).toBe(1)
+      for (const edge of group) {
+        const box = model.nodes.find(node => node.id === edge.target)!
+        expect(box.memberIds.every(id => id.startsWith(i + '-'))).toBe(true)
+        expect(box.y).toBeGreaterThan(manager.y + manager.height)
+        expect(Math.abs(box.x - manager.x)).toBeLessThan(20)
+        expect(edge.points.at(-1)).toEqual({ x: box.x, y: box.y + box.height / 2 })
+        expect(box.level).toBe(variant === 'local' ? 3 : 4)
+        expect(box.kind).toBe(variant === 'local' ? 'person' : 'group')
+      }
+    })
+  })
+
+  it('equilibra cientos de reportes entre varias columnas', async () => {
+    const model = await layoutOrganization(direct(253), elk, measure)
+    checkGeometry(model)
+    const counts = new Map<number, number>()
+    for (const node of model.nodes.filter(node => !node.isLeader)) {
+      counts.set(node.x, (counts.get(node.x) ?? 0) + 1)
+      expect(node.level).toBe(2)
+    }
+    expect(counts.size).toBeGreaterThan(2)
+    expect(counts.size).toBeLessThan(100)
+    expect(Math.max(...counts.values()) - Math.min(...counts.values())).toBeLessThanOrEqual(1)
+  })
+
+  it.each(['mixed', 'incomplete'] as const)('conserva ramas, niveles y relaciones sin depender del orden (%s)', async variant => {
+    const view = coordinators(teams, 3, variant)
+    const original = structuredClone(view)
+    const model = await layoutOrganization(view, elk, measure)
+    expect(view).toEqual(original)
+    expect(model).toEqual(await layoutOrganization(coordinators(teams, 3, variant, true), elk, measure))
+    const graph = buildVisualGraph(view, measure)
+    expect(model.nodes.map(node => ({ ...node, x: 0, y: 0 }))).toEqual(graph.nodes)
+    expect(model.edges.map(edge => ({ ...edge, points: [] }))).toEqual(graph.edges)
+    expect(model.employeeCount).toBe(view.employeeCount)
+    expect(model.incomplete).toBe(variant === 'incomplete')
+    if (variant === 'mixed') {
+      expect(model.edges.filter(edge => edge.type === 'functional')).toHaveLength(5)
+      expect(view.otherDivisionIds).toContain('A')
+      expect(model.nodes.some(node => node.level === 6)).toBe(true)
+      expect(model.nodes.some(node => node.title.length > 3)).toBe(true)
+    }
     checkGeometry(model)
   })
 })

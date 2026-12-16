@@ -8,18 +8,20 @@ Permitir a People & Culture de ManpowerGroup Perú cargar un FTE completo mensua
 - RF07–09: vistas corporativa, gerencia/división y área; alcance de reportes directos o todos los descendientes.
 - RF10–13: niveles 1–3 con nombre y puesto; desde nivel 4 puesto y cantidad; reportes funcionales/regionales configurados con líneas punteadas.
 - RF14–15: presentación corporativa coherente, navegación, zoom y filtros; legibilidad.
-- RF16: PPTX editable, con cajas, texto y conectores; paginar estructuras extensas.
+- RF16: PPTX editable con cajas, texto y conectores en una sola diapositiva 16:9. Avisar si el ajuste reduce la legibilidad y permitir la descarga de vistas completas dentro de los límites técnicos.
 - RF17–18: Excel jerárquico y resumen/alertas (segunda prioridad). Columnas: ID empleado, nombre, cargo, ID y nombre del jefe directo, división, área, nivel y estado de validación. Indicadores: líder, total, reportes directos e indirectos, profundidad, recuentos por área y anomalías.
 - RF19–20 (futuro): comparación entre meses y fotografías de líderes. Historial, SharePoint, backend y autenticación de aplicación se evalúan después; el alojamiento y acceso corporativo requieren aprobación de TI antes de producción.
 
 ## Flujo
-Cargar FTE → validar → reconstruir jerarquía → revisar alertas → seleccionar vista → visualizar → exportar. No se exige cambiar el formato mensual. Si existen errores que afecten una rama, mostrar estado incompleto y no exportarla como validada.
+- **Cargar FTE** valida automáticamente el Excel mensual tras seleccionar la hoja compatible. Muestra el resumen y «Ver incidencias del archivo». «Ver organigramas» abre la vista por gerencia en la primera visita.
+- **Organigramas** actualiza el gráfico y la validación local al cambiar la vista, la gerencia, el área o el alcance. «Ver detalles» muestra las incidencias de la selección. Una estructura incompleta bloquea «Exportar PowerPoint (.pptx)».
+- Al navegar se conservan el archivo y las selecciones. Para usar niveles corporativos, abrir «Opciones avanzadas», buscar y confirmar las raíces. «Cambiar raíces» permite revisarlas. El reemplazo del archivo reinicia las raíces y los filtros.
 
 ## Aceptación
 - Procesa XLSX con los siete campos de BUSINESS_RULES.md sin depender del nombre mensual de hoja.
 - No inventa personas, vacantes ni dependencias; no muestra DNI en organigramas.
 - Una jerarquía estable, sin duplicar empleados, con recuentos comprobables.
-- En Organigramas → Por gerencia, elegir la gerencia y el líder superior y pulsar «Confirmar líder». Para cambiarlo, seleccionar otro y pulsar «Confirmar cambio». «Restablecer líder» recupera la vista original. La selección por gerencia se revalida al reemplazar el Excel y se pierde al recargar la página.
+- En Organigramas → Por gerencia, elegir la gerencia, abrir «Opciones avanzadas», seleccionar el líder superior y pulsar «Confirmar líder». Para cambiarlo, seleccionar otro y pulsar «Confirmar cambio». «Restablecer líder» recupera la vista original. La selección por gerencia se revalida al reemplazar el Excel y se pierde al recargar la página.
 - Gerencias y áreas pueden consultarse y exportarse sin confirmar raíces corporativas si la estructura local está completa. El reinicio de niveles está activo por defecto. Al desmarcarlo se solicitan los niveles corporativos. La web y el PPTX distinguen contexto y procedencia de otras divisiones.
 - Cambio mensual de jefe, cargo, alta o baja reflejado al cargar el archivo completo vigente.
 - Vista web y PowerPoint se basan en el mismo modelo visual; sin cajas superpuestas, texto cortado ni conectores engañosos.

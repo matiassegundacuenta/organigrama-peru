@@ -5,6 +5,7 @@ import { chartDesign } from '../config/chartDesign'
 import { buildOrganizationView } from '../engine/organizationView'
 import { normalizeText } from '../engine/validation'
 import { layoutOrganization } from '../layout/layoutOrganization'
+import type { MeasureText } from '../layout/visualModel'
 import type { HierarchyResult } from '../types/hierarchy'
 import type { OrganizationView, ViewOptions } from '../types/organizationView'
 import type { VisualModel } from '../types/visualModel'
@@ -29,13 +30,16 @@ function choices(values: string[]) {
   return [...unique.keys()].sort().map(key => unique.get(key)!)
 }
 
-function Layout({ view, presentation }: { view: OrganizationView; presentation: boolean }) {
-  const [result, setResult] = useState<VisualModel | 'error'>()
+type LayoutResult = { model: VisualModel; measure: MeasureText }
+
+function useLayout(view: OrganizationView) {
+  const [result, setResult] = useState<{ view: OrganizationView; layout: LayoutResult | 'error' }>()
   useEffect(() => {
+    if (!view.nodes.length) return
     let current = true
     let elk: ELK | undefined
     function fail() {
-      if (current) setResult('error')
+      if (current) setResult({ view, layout: 'error' })
     }
     async function generate() {
       const canvas = document.createElement('canvas').getContext('2d')
@@ -43,11 +47,12 @@ function Layout({ view, presentation }: { view: OrganizationView; presentation: 
       const worker = new Worker(workerUrl)
       worker.onerror = fail
       elk = new ElkConstructor({ workerFactory: () => worker, algorithms: ['layered'] })
-      const model = await layoutOrganization(view, elk, (text, bold) => {
+      const measure: MeasureText = (text, bold) => {
         canvas.font = `${bold ? 'bold ' + font.bold : font.regular}px ${font.family}`
         return canvas.measureText(text).width
-      })
-      if (current) setResult(model)
+      }
+      const model = await layoutOrganization(view, elk, measure)
+      if (current) setResult({ view, layout: { model, measure } })
     }
     void generate().catch(fail)
     return () => {
@@ -56,9 +61,34 @@ function Layout({ view, presentation }: { view: OrganizationView; presentation: 
     }
   }, [view])
 
-  if (!result) return <p role="status">Distribuyendo las cajas…</p>
-  if (result === 'error') return <p role="alert">No se pudo distribuir el organigrama. Revisa la vista o vuelve a intentarlo.</p>
-  return <ChartCanvas model={result} presentation={presentation} />
+  // Al cambiar de filtros nunca se presenta ni se exporta la distribución anterior.
+  return result?.view === view ? result.layout : undefined
+}
+
+function PowerPointButton({ layout, title }: { layout?: LayoutResult; title: string }) {
+  const [busy, setBusy] = useState(false)
+  const [warning, setWarning] = useState('')
+  async function download() {
+    if (!layout || busy) return
+    setBusy(true)
+    setWarning('')
+    try {
+      const { createPowerPoint } = await import('../exporters/powerPoint')
+      const result = createPowerPoint(layout.model, title, layout.measure)
+      if (result.presentation) await result.presentation.writeFile({ fileName: 'Organigrama.pptx' })
+      else setWarning(result.warning)
+    } catch {
+      setWarning('No se pudo generar el PowerPoint. Vuelve a intentarlo.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <>
+    <button className="primary" disabled={!layout || layout.model.incomplete || busy} onClick={download}>
+      {busy ? 'Generando PowerPoint…' : 'Exportar PowerPoint (.pptx)'}
+    </button>
+    {warning && <div className="chart-warning warning" role="alert">{warning}</div>}
+  </>
 }
 
 function warnings(view: OrganizationView) {
@@ -90,11 +120,14 @@ export default function OrganizationChart({ graph, review }: { graph: HierarchyR
   const area = selectedArea || areas[0]
   const title = kind === 'corporate' ? 'Organigrama corporativo' :
     kind === 'division' ? `Organigrama de gerencia · ${division}` : `Organigrama de área · ${area} · ${division}`
+  const heading = title + (direct ? ' · Reportes directos' : '')
   const levels = relative && kind !== 'corporate' ? 'relative' : 'corporate'
   const view = useMemo(() => buildOrganizationView(graph, {
     kind, division, area, levels, reports: direct ? 'direct' : 'all',
   }), [graph, kind, division, area, levels, direct])
   const contextCount = view.nodes.filter(node => node.kind === 'context').length + view.externalManagers.length
+  const layout = useLayout(view)
+  const selection = JSON.stringify([kind, division, area, direct, levels])
 
   useEffect(() => {
     function update() { setExpanded(document.fullscreenElement === panel.current) }
@@ -146,7 +179,7 @@ export default function OrganizationChart({ graph, review }: { graph: HierarchyR
       </label>}
     </div>
     {view.incomplete && <div className="chart-warning warning" role="status">
-      <span><strong>Estructura incompleta.</strong> {warnings(view)}</span>
+      <span><strong>Estructura incompleta. Exportación deshabilitada.</strong> {warnings(view)}</span>
       <button onClick={review}>Ir a Validación</button>
     </div>}
     <div className="chart-bar">
@@ -163,13 +196,16 @@ export default function OrganizationChart({ graph, review }: { graph: HierarchyR
           <path d="M1 6V1H6M10 1H15V6M15 10V15H10M6 15H1V10" />
         </svg>{expanded ? 'Salir de pantalla completa' : 'Pantalla completa'}
       </button>
+      <PowerPointButton key={selection} layout={layout === 'error' ? undefined : layout} title={heading} />
     </div>
     <div className={presentation ? 'chart-stage presentation' : 'chart-stage'}>
       <div className="chart-page">
-        <h2>{title}{direct && ' · Reportes directos'}</h2>
+        <h2>{heading}</h2>
         <div className="chart-surface">
           {view.nodes.length === 0 ? <p role="status">No hay cajas para esta selección.</p> :
-            <Layout key={JSON.stringify([kind, division, area, direct, levels])} view={view} presentation={presentation} />}
+            !layout ? <p role="status">Distribuyendo las cajas…</p> :
+            layout === 'error' ? <p role="alert">No se pudo distribuir el organigrama. Revisa la vista o vuelve a intentarlo.</p> :
+            <ChartCanvas key={selection} model={layout.model} presentation={presentation} />}
         </div>
       </div>
     </div>

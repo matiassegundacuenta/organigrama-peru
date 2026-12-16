@@ -12,6 +12,7 @@ dist
 dist-ssr
 *.local
 *.xlsx
+*.pptx
 
 # Editor directories and files
 .vscode/*

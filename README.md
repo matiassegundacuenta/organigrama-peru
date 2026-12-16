@@ -1,4 +1,22 @@
-# React + TypeScript + Vite
+# Organigrama Perú
+
+## Exportar a PowerPoint
+
+En **Organigramas**, selecciona una vista completa y pulsa **Exportar PowerPoint (.pptx)**.
+Se descarga una diapositiva 16:9 con toda la selección, independientemente del zoom y del desplazamiento.
+Si no cabe, reduce el alcance a una gerencia, un área o los reportes directos.
+Los mínimos de las cajas son 10 pt para el texto principal y 9 pt para las notas, configurables en
+`src/config/chartDesign.ts`. Las vistas incompletas tienen la descarga deshabilitada.
+
+Cada caja y su texto forman un único objeto editable. PptxGenJS 4.0.1 genera líneas y trazados
+editables independientes. Al mover una caja en PowerPoint hay que ajustar sus líneas manualmente.
+El XML de la diapositiva carece de las referencias de anclaje `a:stCxn` y `a:endCxn`.
+
+Para probar la descarga local, genera `tests/fixtures/FTE_valid.xlsx` con `npm run fixture:xlsx`,
+cárgalo y confirma la primera fila de datos como raíz. Las pruebas en `tests/powerPoint.test.ts`
+incluyen además una jefatura funcional ficticia sin cambiar la configuración de la aplicación.
+
+## React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 

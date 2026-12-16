@@ -58,7 +58,6 @@ function App() {
           <button key={key} aria-current={page === key ? 'page' : undefined}
             onClick={() => setPage(key)}>
             <Icon name={key} />{pages[key]}
-            {key === 'download' && <small>Pendiente</small>}
           </button>)}
       </nav>
       <footer><Icon name="lock" />Los archivos se procesan en este navegador y se eliminan al recargar la página.</footer>
@@ -127,7 +126,11 @@ function App() {
             <button onClick={() => setPage('upload')}>Cargar FTE</button>
           </section>}
         {page === 'download' &&
-          <section className="panel">Pendiente de implementación.</section>}
+          <section className="panel">
+            <p>En Organigramas, elige la vista y pulsa «Exportar PowerPoint (.pptx)».
+              Las cajas y los textos son editables. Si mueves una caja, ajusta sus líneas manualmente.</p>
+            <button onClick={() => setPage('tree')}>Ir a Organigramas</button>
+          </section>}
       </div>
     </main>
   </>

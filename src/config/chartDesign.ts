@@ -11,5 +11,6 @@ export const chartDesign = {
   box: { width: 224, paddingX: 12, paddingY: 14, radius: 0 },
   line: { hierarchical: 1.6, functional: 2.5, dash: '1 6' },
   slide: { width: 1280, height: 720, margin: 24, frame: 5 },
+  minFontPt: { body: 10, note: 9 },
   minReadableZoom: 0.85,
 } as const

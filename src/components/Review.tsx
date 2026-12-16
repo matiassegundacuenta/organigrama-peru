@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { normalizeText } from '../engine/validation'
 import { reviewSheet, type Finding, type Sheet } from '../services/review'
 import { Icon } from './Icon'
+
+const OrganizationChart = lazy(() => import('./OrganizationChart'))
 
 const statuses = {
   pending: 'Pendiente', rejected: 'Rechazada', blocked: 'Bloqueada', notice: 'Aviso',
@@ -26,14 +28,27 @@ export function Issues({ findings }: { findings: Finding[] }) {
   </section>
 }
 
-export function Review({ sheet, filename, replace }: {
+export function Review({ sheet, filename, replace, page, navigate }: {
   sheet: Sheet; filename: string; replace: () => void
+  page: string; navigate: (page: 'check' | 'tree') => void
 }) {
   const [selected, setSelected] = useState<string[]>([])
   const [approved, setApproved] = useState<string[]>([])
   const [search, setSearch] = useState('')
   const report = useMemo(() => reviewSheet(sheet, approved), [sheet, approved])
   const editing = !approved.length
+  if (page === 'tree') {
+    if (editing) return <section className="panel">
+      <h2><Icon name="alert" />Estructura incompleta</h2>
+      <p>{report.employees ? 'Confirma las raíces corporativas en Validación para generar el organigrama.' :
+        'No hay colaboradores aceptados. Revisa el archivo y las incidencias.'}</p>
+      <button onClick={() => navigate('check')}>Ir a Validación</button>
+    </section>
+    return <Suspense fallback={<p role="status">Cargando organigramas…</p>}>
+      <OrganizationChart graph={report.graph} review={() => navigate('check')} />
+    </Suspense>
+  }
+  if (page !== 'check') return null
   const query = normalizeText(search)
   const options = report.accepted.filter(({ normalized: person, row }) =>
     editing ? normalizeText([person.fullName, person.position, row].join(' ')).includes(query)
@@ -78,7 +93,8 @@ export function Review({ sheet, filename, replace }: {
       </div>
       {editing ? <button disabled={!selected.length} className="primary"
         onClick={() => { setSearch(''); setApproved(selected) }}>Confirmar raíces ({selected.length})</button> :
-        <button onClick={() => setApproved([])}>Cambiar raíces</button>}
+        <><button className="primary" onClick={() => navigate('tree')}><Icon name="tree" />Ver organigramas</button>
+          <button onClick={() => setApproved([])}>Cambiar raíces</button></>}
     </section>}
     <Issues findings={report.findings} />
   </>

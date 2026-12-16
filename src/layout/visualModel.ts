@@ -1,0 +1,88 @@
+import type { OrganizationView, ViewNode } from '../types/organizationView'
+import type { VisualEdge, VisualNode } from '../types/visualModel'
+
+export type MeasureText = (text: string, bold: boolean) => number
+const width = 224
+
+// El salto de línea forma parte del modelo y se conserva en cada representación.
+function wrap(value: string, bold: boolean, measure: MeasureText) {
+  const lines: string[] = []
+  const fits = (text: string) => measure(text, bold) <= width - 24
+  let line = ''
+  for (const word of value.trim().split(/\s+/u)) {
+    if (line && fits(line + ' ' + word)) {
+      line += ' ' + word
+      continue
+    }
+    if (line) lines.push(line)
+    if (fits(word)) {
+      line = word
+      continue
+    }
+    line = ''
+    for (const char of word) {
+      if (line && !fits(line + char)) {
+        lines.push(line)
+        line = ''
+      }
+      line += char
+    }
+  }
+  if (line) lines.push(line)
+  return lines
+}
+
+function box(node: ViewNode, measure: MeasureText, functional: Set<string>): VisualNode {
+  const { kind, memberIds, quantity, level, corporateLevel, status, position, fullName } = node
+  const summary = kind === 'group' || (kind === 'context' && (level ?? corporateLevel ?? 0) >= 4)
+  const title = wrap(summary ? position : fullName ?? '', true, measure)
+  const count = quantity > 1 ? quantity + ' personas' : '1 persona'
+  const subtitle = wrap(summary ? count : position, false, measure)
+  const reports = memberIds.filter(id => functional.has(id)).length
+  const note = [
+    kind === 'context' && 'Contexto',
+    status === 'blocked' ? 'Bloqueado' : status === 'pending' && 'Pendiente',
+    corporateLevel === null && 'Sin nivel',
+    reports > 0 && quantity > 1 && `Reporte funcional: ${reports} de ${quantity}`,
+  ].filter(Boolean).join(' · ')
+  return {
+    id: JSON.stringify([kind, ...memberIds]), kind, memberIds: [...memberIds], quantity,
+    level, corporateLevel, status, title, subtitle, note, width,
+    height: 28 + (title.length + subtitle.length) * 21 + (note ? 22 : 0), x: 0, y: 0,
+  }
+}
+
+export function buildVisualGraph(view: OrganizationView, measure: MeasureText) {
+  const functional = new Set(view.connections.filter(edge => edge.type === 'functional').map(edge => edge.employeeId))
+  const nodes = view.nodes.map(node => box(node, measure, functional))
+  const byMember = new Map<string, string>()
+  for (const node of nodes) {
+    for (const id of node.memberIds) byMember.set(id, node.id)
+  }
+  for (const manager of view.externalManagers) {
+    const id = JSON.stringify(['external', manager.id])
+    const title = wrap(manager.name, true, measure)
+    nodes.push({
+      id, kind: 'external', memberIds: [], quantity: 0, level: null, corporateLevel: null,
+      status: 'valid', title, subtitle: ['Jefatura externa'], note: '',
+      width, height: 28 + (title.length + 1) * 21, x: 0, y: 0,
+    })
+    byMember.set(manager.id, id)
+  }
+
+  const cycle = new Set(view.issues.filter(issue => issue.code === 'E005').map(issue => issue.id))
+  const edges = new Map<string, VisualEdge>()
+  for (const connection of view.connections) {
+    const { type, managerId, employeeId } = connection
+    // Los miembros del ciclo se muestran bloqueados, sin elegir un superior ficticio.
+    if (type === 'hierarchical' && cycle.has(employeeId)) continue
+    const source = byMember.get(managerId)
+    const target = byMember.get(employeeId)
+    if (!source || !target) throw new Error('Conexión sin caja de origen o destino.')
+    const id = JSON.stringify([type, source, target])
+    const edge = edges.get(id)
+    if (edge) edge.connections.push(connection)
+    else edges.set(id, { id, type, source, target, connections: [connection], points: [] })
+  }
+  return { nodes, edges: [...edges.values()], employeeCount: view.employeeCount, incomplete: view.incomplete }
+}

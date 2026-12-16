@@ -58,7 +58,7 @@ function App() {
           <button key={key} aria-current={page === key ? 'page' : undefined}
             onClick={() => setPage(key)}>
             <Icon name={key} />{pages[key]}
-            {(key === 'tree' || key === 'download') && <small>Pendiente</small>}
+            {key === 'download' && <small>Pendiente</small>}
           </button>)}
       </nav>
       <footer><Icon name="lock" />Los archivos se procesan en este navegador y se eliminan al recargar la página.</footer>
@@ -119,15 +119,14 @@ function App() {
           </section>
         </div>
         {session.state === 'loading' && <p role="status">Procesando {file?.name}…</p>}
-        <div hidden={page !== 'check'}>
-          {session.state === 'loaded' && session.result.status === 'processed' ?
-            <Review key={session.token} sheet={session.result} filename={session.file.name} replace={() => setPage('upload')} /> :
-            session.state !== 'loading' && <section className="panel">
-              <p>Completa la carga del FTE para revisar los resultados.</p>
-              <button onClick={() => setPage('upload')}>Cargar FTE</button>
-            </section>}
-        </div>
-        {(page === 'tree' || page === 'download') &&
+        {session.state === 'loaded' && session.result.status === 'processed' ?
+          <Review key={session.token} sheet={session.result} filename={session.file.name}
+            page={page} navigate={setPage} replace={() => setPage('upload')} /> :
+          (page === 'check' || page === 'tree') && session.state !== 'loading' && <section className="panel">
+            <p>Completa la carga del FTE para {page === 'tree' ? 'generar organigramas' : 'revisar los resultados'}.</p>
+            <button onClick={() => setPage('upload')}>Cargar FTE</button>
+          </section>}
+        {page === 'download' &&
           <section className="panel">Pendiente de implementación.</section>}
       </div>
     </main>

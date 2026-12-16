@@ -28,7 +28,7 @@ export function reviewSheet(sheet: Sheet, approvedRootIds: readonly string[]) {
     !functional.issues.length
 
   return {
-    complete, findings, accepted,
+    graph, complete, findings, accepted,
     rejected: graph.rejectedRows.length,
     employees: graph.employees.length,
     divisions: new Set(accepted.map(({ normalized }) => normalized.division)).size,

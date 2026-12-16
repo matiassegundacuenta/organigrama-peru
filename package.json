@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "fixture:xlsx": "node scripts/fixture-xlsx.mjs",
     "dev": "vite",
     "test": "vitest run",
     "build": "tsc -b && vite build",

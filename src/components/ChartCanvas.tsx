@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo } from 'react'
 import {
-  Background, BaseEdge, getViewportForBounds, Handle, Panel, Position, ReactFlow, useReactFlow, useStore,
+  BaseEdge, getViewportForBounds, Handle, Panel, Position, ReactFlow, useReactFlow, useStore,
   type Edge, type EdgeProps, type Node, type NodeProps,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
+import { chartDesign } from '../config/chartDesign'
 import type { VisualEdge, VisualModel, VisualNode } from '../types/visualModel'
 
 type BoxNode = Node<{ box: VisualNode }, 'box'>
@@ -11,7 +12,7 @@ type LinkEdge = Edge<{ link: VisualEdge }, 'link'>
 
 function Box({ data: { box } }: NodeProps<BoxNode>) {
   const level = box.corporateLevel === null ? '' : 'Nivel corporativo ' + box.corporateLevel
-  return <div className={`chart-box ${box.kind} ${box.status}`} title={level}>
+  return <div className={`chart-box ${box.isLeader ? 'leader' : box.kind} ${box.status}`} title={level}>
     <Handle type="target" position={Position.Top} />
     <strong>{box.title.join('\n')}</strong>
     <span>{box.subtitle.join('\n')}</span>
@@ -30,17 +31,34 @@ function Link({ data }: EdgeProps<LinkEdge>) {
 const nodeTypes = { box: Box }
 const edgeTypes = { link: Link }
 
-function Navigation({ model }: { model: VisualModel }) {
+type CanvasProps = { model: VisualModel; presentation?: boolean }
+
+function Navigation({ model, presentation }: CanvasProps) {
   const { zoomIn, zoomOut, getViewport, setViewport, viewportInitialized } = useReactFlow()
   const width = useStore(state => state.width)
   const height = useStore(state => state.height)
-  const fit = useCallback(() => {
+  const padding = presentation ? 0 : 16
+  const bottom = presentation ? 0 : 62
+  const overflow = model.width * chartDesign.minReadableZoom > width - 2 * padding ||
+    model.height * chartDesign.minReadableZoom > height - bottom - padding
+  const fit = useCallback((overview = false) => {
     if (!viewportInitialized || !width || !height) return
     const bounds = { x: 0, y: 0, width: model.width, height: model.height }
+    if (overflow && !overview) {
+      const zoom = chartDesign.minReadableZoom
+      const root = model.nodes.find(node => node.isLeader) ?? model.nodes[0]
+      const x = width / 2 - (root.x + root.width / 2) * zoom
+      void setViewport({ zoom, x: model.width * zoom < width ? (width - model.width * zoom) / 2 :
+        Math.max(width - model.width * zoom, Math.min(0, x)), y: padding })
+      return
+    }
     void setViewport(getViewportForBounds(bounds, width, height, 0.01, 1.25,
-      { top: '16px', bottom: '62px', left: '16px', right: '16px' }))
-  }, [setViewport, model, viewportInitialized, width, height])
-  useEffect(fit, [fit])
+      { top: `${padding}px`, bottom: `${bottom}px`, x: `${padding}px` }))
+  }, [setViewport, model, viewportInitialized, width, height, padding, bottom, overflow])
+  useEffect(() => fit(), [fit])
+  if (presentation) return overflow ? <Panel position="bottom-center" className="chart-hint">
+    Vista parcial · Arrastra para recorrer el organigrama
+  </Panel> : null
   return <Panel position="bottom-left" className="chart-controls">
     <div role="group" aria-label="Navegación del organigrama"
       onKeyDown={event => {
@@ -53,12 +71,12 @@ function Navigation({ model }: { model: VisualModel }) {
       }}>
       <button onClick={() => zoomOut()} title="Alejar" aria-label="Alejar">−</button>
       <button onClick={() => zoomIn()} title="Acercar" aria-label="Acercar">+</button>
-      <button onClick={fit} title="Ajustar a pantalla">Ajustar</button>
+      <button onClick={() => fit(true)} title="Ajustar a pantalla">Ajustar</button>
     </div>
   </Panel>
 }
 
-export function ChartCanvas({ model }: { model: VisualModel }) {
+export function ChartCanvas({ model, presentation = false }: CanvasProps) {
   const { nodes, edges } = useMemo(() => {
     // React Flow refleja los identificadores en el DOM. Usar claves locales opacas.
     const ids = new Map(model.nodes.map((box, index) => [box.id, 'n' + index]))
@@ -80,10 +98,10 @@ export function ChartCanvas({ model }: { model: VisualModel }) {
   }, [model])
 
   return <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
+    zoomOnScroll={!presentation} zoomOnPinch={!presentation} zoomOnDoubleClick={!presentation}
     minZoom={0.01} maxZoom={2} nodesDraggable={false} nodesConnectable={false}
     elementsSelectable={false} nodesFocusable={false} edgesFocusable={false} deleteKeyCode={null}
     aria-label="Organigrama interactivo. Arrastra para desplazarte o usa las flechas desde los controles.">
-    <Background gap={20} size={1} color="#cbd9ed" />
-    <Navigation model={model} />
+    <Navigation model={model} presentation={presentation} />
   </ReactFlow>
 }

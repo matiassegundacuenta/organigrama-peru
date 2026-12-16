@@ -42,16 +42,51 @@
 .chart-bar strong { color: #153860; font-size: 15px }
 .chart-bar button, .chart-warning button { margin-left: auto; padding: 7px 12px; font-size: 13px }
 .chart-key { gap: 7px; font-size: 13px }
-.chart-key::before { content: ''; width: 27px; border-top: 2px solid #446189 }
-.chart-key.dotted::before { border-top: 3px dotted #853db7 }
-.chart-surface {
-  height: max(480px, calc(100dvh - 385px));
-  min-height: 350px;
-  flex: 1 0 auto;
-  background: #f7faff;
-  border-top: 1px solid #dee7f3;
+.chart-bar button + button { margin-left: 0 }
+.chart-key::before { content: ''; width: 27px; border-top: var(--chart-solid) solid var(--chart-hierarchical) }
+.chart-key.dotted::before { border-top: var(--chart-dotted) dotted var(--chart-functional) }
+.chart-stage { border-top: 1px solid #dee7f3; display: flex; flex: 1 0 auto }
+.chart-page {
+  width: 100%;
+  background: var(--chart-background);
+  display: flex;
+  flex-direction: column;
 }
-.expanded .chart-surface { height: auto; flex: 1 0 350px }
+.chart-page h2 {
+  display: block;
+  text-align: center;
+  color: var(--chart-title);
+  font: bold var(--chart-heading)/1.2 var(--chart-font);
+  padding: 20px 12px 4px;
+}
+.chart-surface { height: max(570px, calc(100dvh - 420px)); flex: 1 0 auto }
+.expanded .chart-stage:not(.presentation) .chart-surface { height: auto; flex: 1 0 350px }
+.chart-stage.presentation {
+  background: #edf1f8;
+  padding: 16px;
+  overflow: auto;
+  align-items: center;
+}
+.presentation .chart-page {
+  flex: none;
+  margin: auto;
+  min-width: 820px;
+  aspect-ratio: var(--chart-ratio);
+  padding: var(--chart-margin);
+  border: var(--chart-frame) solid transparent;
+  background:
+    linear-gradient(var(--chart-background), var(--chart-background)) padding-box,
+    linear-gradient(125deg, var(--chart-frameBlue) 6%, var(--chart-frameLight) 48%, var(--chart-frameViolet) 94%) border-box;
+}
+.presentation h2 { padding: 0 0 6px; max-height: 30%; overflow: auto }
+.presentation .chart-surface { flex: 1 1 0; min-height: 0; height: auto }
+.expanded .presentation .chart-page { max-width: calc((100dvh - 235px) * var(--chart-ratio)) }
+.chart .chart-hint {
+  background: var(--chart-background);
+  color: var(--chart-context);
+  font: var(--chart-note)/1.4 var(--chart-font);
+  margin-bottom: 2px;
+}
 .chart-box {
   width: 100%;
   height: 100%;
@@ -61,25 +96,28 @@
   justify-content: center;
   white-space: pre;
   text-align: center;
-  background: #155ac0;
-  color: white;
-  font: 15px/21px Arial, sans-serif;
-  border-radius: 6px;
-  box-shadow: 0 3px 6px #1438661a;
+  background: var(--chart-person);
+  color: var(--chart-text);
+  font: var(--chart-regular)/var(--chart-line) var(--chart-font);
+  border-radius: var(--chart-radius);
 }
-.chart-box strong { font-size: 16px }
-.chart-box span { color: #edf5ff }
-.chart-box small { color: inherit; font-size: 12px }
-.chart-box.group { background: #236bc4 }
-.chart-box.context, .chart-box.external { background: #365a82 }
-.chart-box.pending, .chart-box.blocked { box-shadow: inset 0 0 0 3px #efa931 }
-.chart-box.pending small, .chart-box.blocked small { font-weight: bold; color: #ffeca8 }
+.chart-box strong { font-size: var(--chart-bold) }
+.chart-box small { color: inherit; font-size: var(--chart-note) }
+.chart-box.leader { background: var(--chart-leader) }
+.chart-box.group { background: var(--chart-group); color: var(--chart-groupText) }
+.chart-box.context, .chart-box.external { background: var(--chart-context) }
+.chart-box.pending, .chart-box.blocked { outline: 3px solid var(--chart-warning); outline-offset: -3px }
+.chart-box.pending small, .chart-box.blocked small { font-weight: bold }
 .chart-box .react-flow__handle { visibility: hidden }
-.chart .react-flow__edge-path { stroke: #446189; stroke-width: 2 }
+.chart .react-flow__edge-path {
+  stroke: var(--chart-hierarchical);
+  stroke-width: var(--chart-solid);
+  vector-effect: non-scaling-stroke;
+}
 .chart .react-flow__edge-path.functional {
-  stroke: #853db7;
-  stroke-width: 3;
-  stroke-dasharray: 1 6;
+  stroke: var(--chart-functional);
+  stroke-width: var(--chart-dotted);
+  stroke-dasharray: var(--chart-dash);
   stroke-linecap: round;
 }
 .chart-controls div { display: flex; border-radius: 9px; box-shadow: 0 2px 10px #0b336516 }

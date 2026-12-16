@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ElkConstructor, { type ELK } from 'elkjs/lib/elk-api'
 import workerUrl from 'elkjs/lib/elk-worker.min.js?url'
+import { chartDesign } from '../config/chartDesign'
 import { buildOrganizationView } from '../engine/organizationView'
 import { normalizeText } from '../engine/validation'
 import { layoutOrganization } from '../layout/layoutOrganization'
@@ -10,12 +11,25 @@ import type { VisualModel } from '../types/visualModel'
 import { ChartCanvas } from './ChartCanvas'
 import './OrganizationChart.css'
 
+const { colors, font, line, slide, box } = chartDesign
+const designStyle = {
+  backgroundColor: colors.background,
+  ...Object.fromEntries(Object.entries(colors).map(([key, value]) => ['--chart-' + key, value])),
+  '--chart-font': font.family, '--chart-heading': font.title + 'px',
+  '--chart-bold': font.bold + 'px', '--chart-regular': font.regular + 'px',
+  '--chart-note': font.note + 'px', '--chart-line': font.line + 'px',
+  '--chart-radius': box.radius + 'px', '--chart-solid': line.hierarchical + 'px',
+  '--chart-dotted': line.functional + 'px', '--chart-dash': line.dash,
+  '--chart-ratio': slide.width + ' / ' + slide.height,
+  '--chart-margin': 100 * slide.margin / slide.width + '%', '--chart-frame': slide.frame + 'px',
+}
+
 function choices(values: string[]) {
   const unique = new Map(values.map(value => [normalizeText(value), value.trim()]))
   return [...unique.keys()].sort().map(key => unique.get(key)!)
 }
 
-function Layout({ view }: { view: OrganizationView }) {
+function Layout({ view, presentation }: { view: OrganizationView; presentation: boolean }) {
   const [result, setResult] = useState<VisualModel | 'error'>()
   useEffect(() => {
     let current = true
@@ -30,7 +44,7 @@ function Layout({ view }: { view: OrganizationView }) {
       worker.onerror = fail
       elk = new ElkConstructor({ workerFactory: () => worker, algorithms: ['layered'] })
       const model = await layoutOrganization(view, elk, (text, bold) => {
-        canvas.font = bold ? 'bold 16px Arial' : '15px Arial'
+        canvas.font = `${bold ? 'bold ' + font.bold : font.regular}px ${font.family}`
         return canvas.measureText(text).width
       })
       if (current) setResult(model)
@@ -44,7 +58,7 @@ function Layout({ view }: { view: OrganizationView }) {
 
   if (!result) return <p role="status">Distribuyendo las cajas…</p>
   if (result === 'error') return <p role="alert">No se pudo distribuir el organigrama. Revisa la vista o vuelve a intentarlo.</p>
-  return <ChartCanvas model={result} />
+  return <ChartCanvas model={result} presentation={presentation} />
 }
 
 function warnings(view: OrganizationView) {
@@ -67,12 +81,15 @@ export default function OrganizationChart({ graph, review }: { graph: HierarchyR
   const [direct, setDirect] = useState(false)
   const [relative, setRelative] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const [presentation, setPresentation] = useState(false)
   const panel = useRef<HTMLElement>(null)
   const divisions = useMemo(() => choices(graph.employees.map(e => e.original.division)), [graph])
   const division = selectedDivision || divisions[0]
   const areas = useMemo(() => choices(graph.employees.filter(e =>
     normalizeText(e.original.division) === normalizeText(division)).map(e => e.original.area)), [graph, division])
   const area = selectedArea || areas[0]
+  const title = kind === 'corporate' ? 'Organigrama corporativo' :
+    kind === 'division' ? `Organigrama de gerencia · ${division}` : `Organigrama de área · ${area} · ${division}`
   const levels = relative && kind !== 'corporate' ? 'relative' : 'corporate'
   const view = useMemo(() => buildOrganizationView(graph, {
     kind, division, area, levels, reports: direct ? 'direct' : 'all',
@@ -98,7 +115,7 @@ export default function OrganizationChart({ graph, review }: { graph: HierarchyR
     }
   }
 
-  return <section ref={panel} className={expanded ? 'chart expanded' : 'chart'} aria-label="Organigrama">
+  return <section ref={panel} style={designStyle} className={expanded ? 'chart expanded' : 'chart'} aria-label="Organigrama">
     <div className="chart-filters">
       <label>Vista
         <select value={kind} onChange={event => setKind(event.target.value as ViewOptions['kind'])}>
@@ -138,15 +155,23 @@ export default function OrganizationChart({ graph, review }: { graph: HierarchyR
       {view.otherDivisionIds.length > 0 && <span>De otras gerencias: {view.otherDivisionIds.length}</span>}
       <span className="chart-key">Jerárquica</span>
       <span className="chart-key dotted">Funcional</span>
+      <button onClick={() => setPresentation(!presentation)} aria-pressed={presentation}>
+        {presentation ? 'Volver a vista interactiva' : 'Presentación 16:9'}
+      </button>
       <button onClick={toggleScreen} aria-pressed={expanded}>
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
           <path d="M1 6V1H6M10 1H15V6M15 10V15H10M6 15H1V10" />
         </svg>{expanded ? 'Salir de pantalla completa' : 'Pantalla completa'}
       </button>
     </div>
-    <div className="chart-surface">
-      {view.nodes.length === 0 ? <p role="status">No hay cajas para esta selección.</p> :
-        <Layout key={JSON.stringify([kind, division, area, direct, levels])} view={view} />}
+    <div className={presentation ? 'chart-stage presentation' : 'chart-stage'}>
+      <div className="chart-page">
+        <h2>{title}{direct && ' · Reportes directos'}</h2>
+        <div className="chart-surface">
+          {view.nodes.length === 0 ? <p role="status">No hay cajas para esta selección.</p> :
+            <Layout key={JSON.stringify([kind, division, area, direct, levels])} view={view} presentation={presentation} />}
+        </div>
+      </div>
     </div>
   </section>
 }

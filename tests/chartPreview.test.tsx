@@ -26,6 +26,11 @@ it('representa el XLSX ficticio en React Flow con conectores y sin exponer ident
   expect(html.match(/react-flow__edge-path functional/g)).toHaveLength(1)
   expect(html).toContain('3 personas')
   expect(html).toContain('Ajustar a pantalla')
+  expect(html.match(/chart-box leader/g)).toHaveLength(1)
+  const slide = renderToStaticMarkup(<ChartCanvas model={model} presentation />)
+  expect(slide).not.toContain('Ajustar a pantalla')
+  expect(slide.match(/class="chart-box /g)).toHaveLength(model.nodes.length)
+  expect(slide.match(/react-flow__edge-path functional/g)).toHaveLength(1)
   for (const employee of graph.employees) {
     expect(html).not.toContain(employee.id)
     if (employee.level! >= 4) expect(html).not.toContain(employee.original.fullName)

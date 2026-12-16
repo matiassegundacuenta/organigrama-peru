@@ -63,6 +63,13 @@ function checkGeometry({ nodes, edges, width, height }: VisualModel) {
 
 describe('Modelo visual y distribución ELK', () => {
   const options: ViewOptions[] = [corporate, division, area, { ...area, levels: 'relative' }]
+  it('destaca al líder de gerencia por su raíz de vista aunque conserve el nivel corporativo', async () => {
+    const view = buildOrganizationView(hierarchy(), division)
+    const model = await layoutOrganization(view, elk, measure)
+    const leaders = model.nodes.filter(node => node.isLeader)
+    expect(leaders).toMatchObject([{ kind: 'person', memberIds: view.rootIds, corporateLevel: 2 }])
+    expect(model.nodes.filter(node => node.kind === 'group').every(node => !node.isLeader)).toBe(true)
+  })
   it.each(options.flatMap(option => [option, { ...option, reports: 'direct' as const }]))(
     'conserva la vista y su geometría al invertir las filas (caso %#)', async option => {
       const view = buildOrganizationView(hierarchy(), option)

@@ -9,6 +9,7 @@ export interface Point {
 export interface VisualNode extends Point {
   id: string
   kind: ViewNode['kind'] | 'external'
+  isLeader: boolean
   memberIds: string[]
   quantity: number
   level: number | null

@@ -1,13 +1,15 @@
+import { chartDesign } from '../config/chartDesign'
 import type { OrganizationView, ViewNode } from '../types/organizationView'
 import type { VisualEdge, VisualNode } from '../types/visualModel'
 
 export type MeasureText = (text: string, bold: boolean) => number
-const width = 224
+const { width, paddingX, paddingY } = chartDesign.box
+const { line } = chartDesign.font
 
 // El salto de línea forma parte del modelo y se conserva en cada representación.
 function wrap(value: string, bold: boolean, measure: MeasureText) {
   const lines: string[] = []
-  const fits = (text: string) => measure(text, bold) <= width - 24
+  const fits = (text: string) => measure(text, bold) <= width - 2 * paddingX
   let line = ''
   for (const word of value.trim().split(/\s+/u)) {
     if (line && fits(line + ' ' + word)) {
@@ -32,7 +34,7 @@ function wrap(value: string, bold: boolean, measure: MeasureText) {
   return lines
 }
 
-function box(node: ViewNode, measure: MeasureText, functional: Set<string>): VisualNode {
+function box(node: ViewNode, measure: MeasureText, functional: Set<string>, roots: Set<string>): VisualNode {
   const { kind, memberIds, quantity, level, corporateLevel, status, position, fullName } = node
   const summary = kind === 'group' || (kind === 'context' && (level ?? corporateLevel ?? 0) >= 4)
   const title = wrap(summary ? position : fullName ?? '', true, measure)
@@ -47,14 +49,16 @@ function box(node: ViewNode, measure: MeasureText, functional: Set<string>): Vis
   ].filter(Boolean).join(' · ')
   return {
     id: JSON.stringify([kind, ...memberIds]), kind, memberIds: [...memberIds], quantity,
+    isLeader: kind === 'person' && memberIds.some(id => roots.has(id)),
     level, corporateLevel, status, title, subtitle, note, width,
-    height: 28 + (title.length + subtitle.length) * 21 + (note ? 22 : 0), x: 0, y: 0,
+    height: 2 * paddingY + (title.length + subtitle.length + Number(Boolean(note))) * line, x: 0, y: 0,
   }
 }
 
 export function buildVisualGraph(view: OrganizationView, measure: MeasureText) {
   const functional = new Set(view.connections.filter(edge => edge.type === 'functional').map(edge => edge.employeeId))
-  const nodes = view.nodes.map(node => box(node, measure, functional))
+  const roots = new Set(view.rootIds)
+  const nodes = view.nodes.map(node => box(node, measure, functional, roots))
   const byMember = new Map<string, string>()
   for (const node of nodes) {
     for (const id of node.memberIds) byMember.set(id, node.id)
@@ -63,9 +67,9 @@ export function buildVisualGraph(view: OrganizationView, measure: MeasureText) {
     const id = JSON.stringify(['external', manager.id])
     const title = wrap(manager.name, true, measure)
     nodes.push({
-      id, kind: 'external', memberIds: [], quantity: 0, level: null, corporateLevel: null,
+      id, kind: 'external', isLeader: false, memberIds: [], quantity: 0, level: null, corporateLevel: null,
       status: 'valid', title, subtitle: ['Jefatura externa'], note: '',
-      width, height: 28 + (title.length + 1) * 21, x: 0, y: 0,
+      width, height: 2 * paddingY + (title.length + 1) * line, x: 0, y: 0,
     })
     byMember.set(manager.id, id)
   }

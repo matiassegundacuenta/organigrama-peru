@@ -1,4 +1,7 @@
 import type { Employee } from '../types/employee'
+import type { FunctionalConfig, OrganizationConnection } from '../types/functionalReports'
+import { defaultFunctionalConfig } from '../config/functionalReports'
+import { resolveFunctionalReports } from './functionalReports'
 import type { HierarchyEmployee, HierarchyResult } from '../types/hierarchy'
 import type { OrganizationView, ViewNode, ViewOptions } from '../types/organizationView'
 import { normalizeText } from './validation'
@@ -88,7 +91,9 @@ function groupMembers(
   return [...groups.values()]
 }
 
-export function buildOrganizationView(graph: HierarchyResult, options: ViewOptions): OrganizationView {
+export function buildOrganizationView(
+  graph: HierarchyResult, options: ViewOptions, config: FunctionalConfig = defaultFunctionalConfig,
+): OrganizationView {
   // El motor jerárquico entrega una sola identidad por DNI, en orden estable.
   const scope = new Set(graph.employees.filter(e => matchesScope(e.original, options)).map(e => e.id))
   const { rootIds, unresolvedLeaderNames } = findRoots(graph, options, scope)
@@ -104,28 +109,45 @@ export function buildOrganizationView(graph: HierarchyResult, options: ViewOptio
     return level !== undefined || options.kind !== 'division'
   })
   const nodes = groupMembers(members, levels, options)
-  if (options.kind === 'area') {
-    const contextIds = new Set(members.map(e => e.managerId))
-    for (const e of graph.employees) {
-      if (scope.has(e.id) || !contextIds.has(e.id)) continue
-      nodes.push({
-        kind: 'context', memberIds: [e.id], managerId: e.managerId,
-        level: options.levels === 'relative' ? null : e.level, corporateLevel: e.level,
-        fullName: e.original.fullName, position: e.original.position, quantity: 0, status: e.status,
-      })
-      relevant.add(e.id)
+  const functional = resolveFunctionalReports(graph, config)
+  const memberIds = new Set(members.map(e => e.id))
+  const reports = functional.connections.filter(edge => memberIds.has(edge.employeeId))
+  const externalIds = new Set(reports.filter(edge => edge.managerType === 'external').map(edge => edge.managerId))
+  const externalManagers = [...externalIds].map(id => functional.externalManagers.get(id)!)
+  const contextIds = new Set(reports.filter(edge => edge.managerType === 'internal').map(edge => edge.managerId))
+  // Las conexiones identifican personas concretas incluso dentro de un grupo.
+  const connections: OrganizationConnection[] = []
+  for (const { id, managerId } of members) {
+    if (managerId === null) continue
+    if (options.kind === 'area') contextIds.add(managerId)
+    if (memberIds.has(managerId) || options.kind === 'area') {
+      connections.push({ type: 'hierarchical', line: 'solid', managerId, employeeId: id })
     }
+  }
+  connections.push(...reports)
+  for (const e of graph.employees) {
+    if (memberIds.has(e.id) || !contextIds.has(e.id)) continue
+    nodes.push({
+      kind: 'context', memberIds: [e.id], managerId: e.managerId,
+      level: options.levels === 'relative' ? null : e.level, corporateLevel: e.level,
+      fullName: e.original.fullName, position: e.original.position, quantity: 0, status: e.status,
+    })
+    relevant.add(e.id)
   }
   const affectedIds = graph.employees.filter(e => relevant.has(e.id) && e.status !== 'valid').map(e => e.id)
   const rejected = graph.rejectedRows.filter(row => matchesScope(row.original, options))
   const rejectedRows = new Set(rejected.map(e => e.row))
-  const issues = graph.issues.filter(issue => relevant.has(issue.id) ||
+  const issues: OrganizationView['issues'] = graph.issues.filter(issue => relevant.has(issue.id) ||
     ('row' in issue && rejectedRows.has(issue.row)))
+  const functionalIssues = functional.issues.filter(issue => options.kind === 'corporate' ||
+    !issue.id || relevant.has(issue.id) || rejected.some(row => row.normalized.id === issue.id))
+  issues.push(...functionalIssues)
   return {
+    connections, externalManagers, functionalConfigVersion: config.version,
     rootIds, nodes, employeeCount: members.length, issues, affectedIds,
     unresolvedLeaderNames, outsideBranchIds, otherDivisionIds,
     incomplete: !rootIds.length || (options.kind !== 'corporate' && rootIds.length > 1) ||
       unresolvedLeaderNames.length > 0 || outsideBranchIds.length > 0 ||
-      affectedIds.length > 0 || rejected.length > 0,
+      affectedIds.length > 0 || rejected.length > 0 || functionalIssues.length > 0,
   }
 }

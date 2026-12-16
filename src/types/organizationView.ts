@@ -1,4 +1,5 @@
 import type { HierarchyEmployee, HierarchyIssue } from './hierarchy'
+import type { ExternalManager, FunctionalIssue, OrganizationConnection } from './functionalReports'
 
 export type ViewOptions = (
   | { kind: 'corporate' }
@@ -30,5 +31,8 @@ export interface OrganizationView {
   outsideBranchIds: string[]
   otherDivisionIds: string[]
   affectedIds: string[]
-  issues: HierarchyIssue[]
+  issues: (HierarchyIssue | FunctionalIssue)[]
+  functionalConfigVersion: string
+  externalManagers: ExternalManager[]
+  connections: OrganizationConnection[]
 }

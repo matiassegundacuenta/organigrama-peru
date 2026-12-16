@@ -1,0 +1,28 @@
+# Requerimientos — borrador v0.1
+
+## Objetivo
+Permitir a People & Culture de ManpowerGroup Perú cargar un FTE completo mensual y generar organigramas consistentes, con mínima intervención manual. El motor no usa IA. El mismo archivo, versión y configuración producen la misma estructura.
+
+## Alcance
+- RF01–06: cargar XLSX, validar encabezados y filas, identificar colaboradores y jefaturas, construir jerarquías, informar duplicados y anomalías.
+- RF07–09: vistas corporativa, gerencia/división y área; alcance de reportes directos o todos los descendientes.
+- RF10–13: niveles 1–3 con nombre y puesto; desde nivel 4 puesto y cantidad; reportes funcionales/regionales configurados con líneas punteadas.
+- RF14–15: presentación corporativa coherente, navegación, zoom y filtros; legibilidad.
+- RF16: PPTX editable, con cajas, texto y conectores; paginar estructuras extensas.
+- RF17–18: Excel jerárquico y resumen/alertas (segunda prioridad). Columnas: ID empleado, nombre, cargo, ID y nombre del jefe directo, división, área, nivel y estado de validación. Indicadores: líder, total, reportes directos e indirectos, profundidad, recuentos por área y anomalías.
+- RF19–20 (futuro): comparación entre meses y fotografías de líderes. Historial, SharePoint, backend y autenticación de aplicación se evalúan después; el alojamiento y acceso corporativo requieren aprobación de TI antes de producción.
+
+## Flujo
+Cargar FTE → validar → reconstruir jerarquía → revisar alertas → seleccionar vista → visualizar → exportar. No se exige cambiar el formato mensual. Si existen errores que afecten una rama, mostrar estado incompleto y no exportarla como validada.
+
+## Aceptación
+- Procesa XLSX con los siete campos de BUSINESS_RULES.md sin depender del nombre mensual de hoja.
+- No inventa personas, vacantes ni dependencias; no muestra DNI en organigramas.
+- Una jerarquía estable, sin duplicar empleados, con recuentos comprobables.
+- Cambio mensual de jefe, cargo, alta o baja reflejado al cargar el archivo completo vigente.
+- Vista web y PowerPoint se basan en el mismo modelo visual; sin cajas superpuestas, texto cortado ni conectores engañosos.
+- Solo datos ficticios en desarrollo; sin envío de registros a servidores externos.
+- Las pruebas y ejemplos deben cubrir excepciones, mismas entradas en distinto orden, agrupaciones, reportes externos, ciclos y duplicados.
+
+## Fuentes y estado
+Base FTE (esquema de siete columnas), prompt maestro corporativo y reunión del 14/12/2026. La reunión precisa la regla de niveles y reportes funcionales. Las prioridades, la solución web y opciones técnicas son decisiones propuestas del proyecto. Las excepciones reales, raíces y alcance exacto de niveles están pendientes de confirmación de RR. HH.

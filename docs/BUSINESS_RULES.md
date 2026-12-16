@@ -1,0 +1,54 @@
+# Reglas de negocio — borrador v0.1
+
+## RN01–02. Datos e identidad
+Encabezados originales y campos internos:
+| Excel | TypeScript |
+|---|---|
+| Dni | id |
+| Apellidos y Nombres | fullName |
+| Division | division |
+| Jefe de Division | divisionManager |
+| Area | area |
+| Jefe de Area | directManager |
+| Puesto | position |
+
+ID como texto, conservando ceros iniciales disponibles; no inferir dígitos perdidos. Leer valores con espacios recortados para validar sin alterar el nombre mostrado. Comparar encabezados/nombres ignorando mayúsculas, espacios redundantes y tildes. No usar coincidencias difusas automáticas ni seleccionar arbitrariamente homónimos. Detectar encabezados ausentes/repetidos y múltiples hojas compatibles (pedir selección); ignorar filas totalmente vacías. Validar identidad, cargo y clasificación; jefe vacío requiere revisión, excepto raíz explícitamente aprobada. No usar el nombre de hoja como fecha ni inventar el periodo.
+
+## RN03. Jerarquía
+Construir el grafo de toda la empresa antes de filtrar. El jefe directo proviene de Jefe de Area; resolver nombre normalizado a un único ID. Jefe de Division identifica a la gerencia y no sustituye automáticamente al jefe directo. No inferir por título de cargo, área o división. Conservar reportes entre áreas/divisiones y notificar. Representar raíces y líderes externos solo si están aprobados en configuración; los casos no resueltos permanecen pendientes. Mantener un único jefe jerárquico por empleado. Detectar ciclos, autorreportes y ramas afectadas; conservar datos originales, sin borrar filas silenciosamente.
+
+## RN04–05. Niveles y agrupación
+La raíz corporativa aprobada tiene nivel 1. Hasta nivel 3 nombre completo y cargo. Desde nivel 4, mostrar puesto y cantidad. Agrupar por mismo jefe directo, cargo normalizado y nivel; en filtros por área/división no mezclar empleados de distintos ámbitos. Contar IDs distintos; cargos diferentes no se fusionan. La agrupación es visual y no modifica el grafo. Si hay subordinados, preservar identidades y relaciones internamente; como propuesta inicial mantener cajas separadas de líderes con personal (puesto y cantidad 1 cuando aplique), evitando perder ramas; validar con RR. HH. Ofrecer detalle con los niveles originales y una opción de recalcular desde raíz de vista; predeterminar niveles corporativos hasta confirmación. Si una raíz no está resuelta, no inventar nivel: marcar pendiente.
+
+## RN06. Reportes funcionales
+Configurar por ID con autorización: jefe jerárquico local y jefe funcional regional (interno o externo aprobado). Línea sólida para jerarquía; punteada para función. La función no determina nivel ni duplica headcount. La base de siete columnas no distingue ambos; proponer configuración separada y versionada. Los ajustes de jerarquía local deben justificarse y revisarse al cargar un FTE nuevo; nunca sobreescribir cambios mensuales silenciosamente. No asignar relaciones funcionales por suposición. Configuración inicial ficticia o vacía.
+
+## RN07. Anomalías
+| Código | Situación | Acción |
+|---|---|---|
+| E001 | ID duplicado | Bloquear identidad conflictiva |
+| E002 | Jefe no encontrado | Pendiente hasta validación/excepción |
+| E003 | Nombre ambiguo | Pendiente, no resolver al azar |
+| E004 | Autorreportes | Revisar si raíz aprobada |
+| E005 | Ciclo | Bloquear rama afectada |
+| E006 | Encabezado faltante/duplicado | Rechazar hoja |
+| E007 | Campo obligatorio vacío | Reportar fila |
+| E008 | Configuración funcional incompleta o desactualizada | Revisar |
+| E009 | Reporte entre divisiones | Aviso; conservar relación |
+Conservar todos los IDs válidos, incluso pendientes; distinguir registros válidos, pendientes y rechazados; si hay errores bloqueantes, impedir exportación de la estructura afectada como final. Un jefe aprobado externo no cuenta como empleado FTE.
+
+## RN08. Vistas
+Corporativa: raíz/raíces aprobadas y descendientes. Gerencia: líder de división identificado y sus relaciones reales; conservar subordinados de otras divisiones cuando corresponda. Área: filtrar por división + área, sin cambiar padres; incluir contexto de jefe externo al filtro sin contarlo como miembro del área. Si hay múltiples líderes o discrepancias entre clasificación y grafo, mostrarlo. Reportes directos vs todos, siempre mismo grafo base.
+
+## RN09. Diseño
+Referencia: plantilla corporativa autorizada; cajas rectangulares, niveles horizontales, líneas ortogonales, colores azules y encabezado. No usar logos/fotos reales sin autorización. Estilo inicial aproximado; confirmar colores y tipografía. No reducir texto a tamaño ilegible: paginar ramas y mantener continuidad. Las relaciones funcionales se visualizan diferenciadas sin confundirlas con jerárquicas.
+
+## RN10–12. Actualización, exportación, determinismo
+Cada carga completa reemplaza el FTE vigente en memoria. Reconstruir desde cero, sin reutilizar conexiones antiguas. Exportar PPTX editable y XLSX de estructura/alertas según fase. Incluir contexto, fecha/periodo si lo proporciona el usuario, recuentos y estado. Mantener el orden estable por claves explícitas y configuración versionada; el mismo conjunto de filas en distinto orden debe producir la misma jerarquía y representación equivalente (no exigir bytes idénticos de PPTX). Verificar que los conectores editables permanezcan anclados al mover las cajas; si no es posible, declarar limitación.
+
+## Validaciones pendientes de negocio
+- Raíces corporativas y supervisores ausentes (externos, alias, errores).
+- Reportes funcionales/regionales exactos, responsable de actualizar configuración.
+- Niveles corporativos vs reinicio por gerencia, agrupación de líderes con subordinados y recuento por filtros.
+- Alcance exacto de cada vista, tratamiento de vacantes registradas, estilo final.
+No sustituir estas decisiones por datos inventados. Probar con datos ficticios y validar con RR. HH. antes de uso real.

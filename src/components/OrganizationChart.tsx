@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import ElkConstructor, { type ELK } from 'elkjs/lib/elk-api'
 import workerUrl from 'elkjs/lib/elk-worker.min.js?url'
 import { chartDesign } from '../config/chartDesign'
-import { buildOrganizationView } from '../engine/organizationView'
+import { buildOrganizationView, divisionSuperiors } from '../engine/organizationView'
 import { normalizeText } from '../engine/validation'
 import { layoutOrganization } from '../layout/layoutOrganization'
 import type { MeasureText } from '../layout/visualModel'
@@ -93,6 +93,7 @@ function PowerPointButton({ layout, title }: { layout?: LayoutResult; title: str
 
 function warnings(view: OrganizationView) {
   const messages: string[] = []
+  if (view.missingCorporateLevels) messages.push('Faltan niveles corporativos. Prueba reiniciar los niveles de la vista.')
   if (!view.rootIds.length) messages.push('Sin raíz identificada')
   if (view.rootIds.length > 1) messages.push(`Raíces de la vista: ${view.rootIds.length}`)
   if (view.unresolvedLeaderNames.length) messages.push(`Jefaturas sin resolver: ${view.unresolvedLeaderNames.length}`)
@@ -104,12 +105,37 @@ function warnings(view: OrganizationView) {
   return messages.join(' · ')
 }
 
-export default function OrganizationChart({ graph, review }: { graph: HierarchyResult; review: () => void }) {
-  const [kind, setKind] = useState<ViewOptions['kind']>('corporate')
+function SuperiorPicker({ graph, division, confirmed, change }: {
+  graph: HierarchyResult; division: string; confirmed?: string; change: (id: string) => void
+}) {
+  const candidates = useMemo(() => divisionSuperiors(graph, division), [graph, division])
+  const [index, setIndex] = useState(() => candidates.findIndex(e => e.id === confirmed))
+  const draft = candidates[index]?.id
+  return <div className="chart-filters">
+    <label>Líder superior
+      <select value={index} disabled={!candidates.length} onChange={event => setIndex(Number(event.target.value))}>
+        <option value={-1}>{candidates.length ? 'Selecciona un superior' : 'Sin ancestros comunes válidos'}</option>
+        {candidates.map(({ id, original }, i) =>
+          <option key={id} value={i}>{original.fullName} · {original.position} · {original.division}</option>)}
+      </select>
+    </label>
+    <button disabled={!draft || draft === confirmed} onClick={() => draft && change(draft)}>
+      {confirmed ? 'Confirmar cambio' : 'Confirmar líder'}
+    </button>
+    <button disabled={!confirmed && !draft} onClick={() => { setIndex(-1); change('') }}>Restablecer líder</button>
+    {draft && draft !== confirmed && <span role="status">Confirma para aplicar el cambio a la vista y al PowerPoint.</span>}
+  </div>
+}
+
+export default function OrganizationChart({ graph, review, superiors, changeSuperior }: {
+  graph: HierarchyResult; review: () => void
+  superiors: ReadonlyMap<string, string>; changeSuperior: (division: string, id: string) => void
+}) {
+  const [kind, setKind] = useState<ViewOptions['kind']>(graph.rootIds.length ? 'corporate' : 'division')
   const [selectedDivision, setDivision] = useState('')
   const [selectedArea, setArea] = useState('')
   const [direct, setDirect] = useState(false)
-  const [relative, setRelative] = useState(false)
+  const [relative, setRelative] = useState(true)
   const [expanded, setExpanded] = useState(false)
   const [presentation, setPresentation] = useState(false)
   const panel = useRef<HTMLElement>(null)
@@ -122,12 +148,13 @@ export default function OrganizationChart({ graph, review }: { graph: HierarchyR
     kind === 'division' ? `Organigrama de gerencia · ${division}` : `Organigrama de área · ${area} · ${division}`
   const heading = title + (direct ? ' · Reportes directos' : '')
   const levels = relative && kind !== 'corporate' ? 'relative' : 'corporate'
+  const superiorId = kind === 'division' ? superiors.get(normalizeText(division)) : undefined
   const view = useMemo(() => buildOrganizationView(graph, {
-    kind, division, area, levels, reports: direct ? 'direct' : 'all',
-  }), [graph, kind, division, area, levels, direct])
+    kind, division, area, levels, superiorId, reports: direct ? 'direct' : 'all',
+  }), [graph, kind, division, area, levels, direct, superiorId])
   const contextCount = view.nodes.filter(node => node.kind === 'context').length + view.externalManagers.length
   const layout = useLayout(view)
-  const selection = JSON.stringify([kind, division, area, direct, levels])
+  const selection = JSON.stringify([kind, division, area, direct, levels, superiorId])
 
   useEffect(() => {
     function update() { setExpanded(document.fullscreenElement === panel.current) }
@@ -178,6 +205,21 @@ export default function OrganizationChart({ graph, review }: { graph: HierarchyR
         Reiniciar niveles desde la raíz de la vista
       </label>}
     </div>
+    {kind === 'division' && <SuperiorPicker key={JSON.stringify([division, superiorId])}
+      graph={graph} division={division} confirmed={superiorId} change={id => changeSuperior(division, id)} />}
+    {view.invalidSuperior && <div className="chart-warning warning" role="alert">
+      El líder guardado ya no es un ancestro válido. Se muestra la gerencia original. Selecciona otro líder o restablécelo.
+    </div>}
+    {kind !== 'corporate' && <div className="chart-bar">
+      {view.issues.length ? <details>
+        <summary>Incidencias de la vista ({view.issues.length})</summary>
+        <ul>{view.issues.map((issue, index) => <li key={index}>
+          {issue.code} · {'row' in issue && `Fila ${issue.row} · `}{issue.description}
+        </li>)}</ul>
+      </details> : <span>Sin incidencias locales</span>}
+      <span>Otras incidencias generales: {view.generalIssueCount}</span>
+      {!view.incomplete && <button onClick={review}>Ir a Validación</button>}
+    </div>}
     {view.incomplete && <div className="chart-warning warning" role="status">
       <span><strong>Estructura incompleta. Exportación deshabilitada.</strong> {warnings(view)}</span>
       <button onClick={review}>Ir a Validación</button>

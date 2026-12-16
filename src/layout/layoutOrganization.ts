@@ -128,9 +128,18 @@ export async function layoutOrganization(
   if (edges.length > solid.length) {
     // Alinear por la base para que incluso una jefatura externa con texto muy
     // largo deje libre el espacio entre la primera y la segunda fila.
-    const rowKeys = new Map(hierarchy.map(node => [node.id, node.y + node.height / 2]))
-    const top = hierarchy.reduce((first, node) =>
-      rowKeys.get(node.id)! < rowKeys.get(first.id)! ? node : first)
+    // ELK puede alinear cajas de distintas alturas por su base o por su centro.
+    // Las cajas de una misma capa comparten un intervalo vertical.
+    const rowKeys = new Map<string, number>()
+    const ordered = [...hierarchy].sort((a, b) => a.y - b.y)
+    const top = ordered[0]
+    let row = top.y
+    let bottom = top.y + top.height
+    for (const node of ordered) {
+      if (node.y >= bottom) row = node.y
+      bottom = Math.max(bottom, node.y + node.height)
+      rowKeys.set(node.id, row)
+    }
     for (const node of nodes) {
       if (positions.has(node.id)) continue
       node.x = right + gap

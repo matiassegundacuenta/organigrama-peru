@@ -80,7 +80,7 @@ function addBox(page: PptxGenJS.Slide, node: VisualNode, index: number, fit: Pla
   const rows = [
     ...node.title.map(text => ({ text, size: font.bold, bold: true })),
     ...node.subtitle.map(text => ({ text, size: font.regular, bold: false })),
-    ...(node.note ? [{ text: node.note, size: font.note, bold: false }] : []),
+    ...node.note.split('\n').filter(Boolean).map(text => ({ text, size: font.note, bold: false })),
   ]
   page.addText(rows.map(({ text, size, bold }, i) => ({
     text, options: { bold, fontSize: fit.pt(size), breakLine: i < rows.length - 1 },
@@ -103,7 +103,7 @@ export function createPowerPoint(model: VisualModel, title: string, measure: Mea
     return { warning: 'El título es demasiado largo para la diapositiva. Selecciona una vista con un título más corto.' }
   }
   const notesFit = model.nodes.every(node => !node.note || (fit.pt(font.note) >= minFontPt.note &&
-    measure(node.note, false) * font.note / font.regular <= node.width - 2 * box.paddingX))
+    node.note.split('\n').every(text => measure(text, false) * font.note / font.regular <= node.width - 2 * box.paddingX)))
   if (fit.scale < chartDesign.minReadableZoom || fit.pt(font.regular) < minFontPt.body || !notesFit) {
     return { warning: 'La vista no cabe de forma legible en una diapositiva. Selecciona una gerencia, un área o solo reportes directos.' }
   }

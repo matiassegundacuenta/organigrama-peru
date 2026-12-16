@@ -21,6 +21,10 @@ HierarchyEmployee: referencia al original, managerId y nivel (nullable), reporte
 ValidationIssue: código, severidad, fila/id, descripción y estado; evitar registrar información personal en logs.
 VisualModel: nodos (id estable, etiqueta, tipo persona/grupo/contexto, miembros, nivel, posición, dimensiones), aristas (origen, destino, tipo jerárquica/funcional y ruta). El modelo visual es compartido entre React Flow y PPTX. El grafo original nunca se altera por layout.
 
+App conserva en memoria un mapa de división normalizada a ID del superior confirmado. Review comprueba cada selección contra el grafo vigente al cambiar el archivo o las raíces. Si deja de ser válida, se avisa y se usa la vista original mientras la selección sea inválida. Se puede restablecer incluso si desaparece la división. No se conservan vínculos de cargas anteriores.
+
+organizationView separa los descendientes de las jefaturas originales del camino contextual hasta el superior. Calcula los niveles y estados locales sin escribir en HierarchyResult. La lista de incidencias de vista y el total de las restantes se derivan del mismo grafo y la configuración funcional. visualModel calcula los saltos de línea de las notas de procedencia para pantalla y PowerPoint.
+
 ## Orden técnico
 Entrada XLSX -> normalización -> validación -> grafo completo -> vista/agrupación -> layout -> pantalla/exportación.
 El motor debe funcionar independientemente del navegador mediante funciones puras. Las pruebas verifican IDs, relaciones y conteos, sin necesidad de UI. Ordenación estable y configuración explícita. No mezclar grafo y colocación. Aplazar biblioteca visual y exportadores hasta su fase.

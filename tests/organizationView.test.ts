@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildHierarchy } from '../src/engine/hierarchy'
-import { buildOrganizationView } from '../src/engine/organizationView'
+import { buildOrganizationView, divisionSuperiors } from '../src/engine/organizationView'
 import { mapFields, validateEmployees } from '../src/engine/validation'
 import { fields } from '../src/types/employee'
 import type { OrganizationView } from '../src/types/organizationView'
@@ -32,6 +32,101 @@ const corporate = { kind: 'corporate' } as const
 const operations = { kind: 'division', division: 'Operaciones' } as const
 const area = { kind: 'area', division: 'Finanzas', area: 'Contabilidad' } as const
 
+function localGraph(parent = 'Enlace', workerParent = 'Equipo', approvedRootIds: string[] = []) {
+  const rows = [
+    ['Cima', '', 'Central', 'Cima'],
+    ['Enlace', 'Cima', 'Central', 'Cima'],
+    ['Rama', parent, 'Norte', 'Rama'],
+    ['Equipo', 'Rama', 'Norte', 'Rama'],
+    ['Uno', workerParent, 'Norte', 'Rama'],
+    ['Dos', 'Equipo', 'Norte', 'Rama'],
+    ['Cruce', 'Equipo', 'Apoyo', 'Cruce'],
+    ['Hermana', 'Enlace', 'Sur', 'Hermana'],
+    ['Pendiente', 'Desconocido', 'Otra', 'Pendiente'],
+  ].map(([id, directManager, division, divisionManager], index) => ({
+    row: index + 2,
+    original: { id, fullName: id, directManager, division, divisionManager, area: 'Base', position: 'Puesto' },
+  }))
+  return buildHierarchy(validateEmployees(rows, approvedRootIds), { approvedRootIds })
+}
+
+describe('Configuración local de gerencias', () => {
+  const north = { kind: 'division', division: 'Norte' } as const
+  const south = { kind: 'division', division: 'Sur', superiorId: 'Enlace' } as const
+  const base = { kind: 'area', division: 'Norte', area: 'Base' } as const
+
+  it('mantiene el camino sin importar ramas hermanas, duplicar personas ni alterar otras vistas', () => {
+    const graph = localGraph()
+    const original = structuredClone(graph)
+    const other = buildOrganizationView(graph, south)
+    const plain = buildOrganizationView(graph, north)
+    expect(divisionSuperiors(graph, ' NORTE ').map(e => e.id)).toEqual(['Enlace', 'Cima'])
+    expect(node(plain, 'Uno')).toMatchObject({ level: 3, fullName: 'Uno', position: 'Puesto' })
+    const view = buildOrganizationView(graph, { ...north, superiorId: 'Cima' })
+    expect(view).toMatchObject({ rootIds: ['Cima'], incomplete: false, employeeCount: 5, otherDivisionIds: ['Cruce'] })
+    expect(node(view, 'Cima')).toMatchObject({ kind: 'context', level: 1, quantity: 0, originDivision: 'Central' })
+    expect(node(view, 'Enlace')).toMatchObject({ kind: 'context', level: 2, managerId: 'Cima', quantity: 0 })
+    expect(node(view, 'Rama')).toMatchObject({ level: 3, fullName: 'Rama', managerId: 'Enlace' })
+    expect(node(view, 'Uno')).toMatchObject({ kind: 'group', fullName: null, level: 5, quantity: 2 })
+    expect(node(view, 'Cruce')).toMatchObject({ originDivision: 'Apoyo', quantity: 1 })
+    expect(view.nodes.flatMap(n => n.memberIds).sort()).toEqual(['Cima', 'Cruce', 'Dos', 'Enlace', 'Equipo', 'Rama', 'Uno'])
+    expect(view.connections).toHaveLength(6)
+    for (const edge of view.connections) {
+      expect(graph.employees.find(e => e.id === edge.employeeId)?.managerId).toBe(edge.managerId)
+    }
+    const changed = buildOrganizationView(graph, { ...north, superiorId: 'Enlace' })
+    expect(node(changed, 'Uno')).toMatchObject({ level: 4, quantity: 2 })
+    expect(buildOrganizationView(graph, south)).toEqual(other)
+    expect(buildOrganizationView(graph, north)).toEqual(plain)
+    expect(graph).toEqual(original)
+  })
+
+  it('revalida al cambiar el jefe y rechaza descendientes, hermanos e identidades ausentes', () => {
+    const graph = localGraph('Cima')
+    for (const superiorId of ['Enlace', 'Equipo', 'Hermana', 'Ausente', 'Rama']) {
+      expect(buildOrganizationView(graph, { ...north, superiorId }))
+        .toEqual({ ...buildOrganizationView(graph, north), invalidSuperior: true })
+    }
+    expect(divisionSuperiors(graph, 'Norte').map(e => e.id)).toEqual(['Cima'])
+    expect(divisionSuperiors(graph, 'No existe')).toEqual([])
+  })
+
+  it.each([north, base])('valida $kind sin raíz corporativa y bloquea roturas internas', options => {
+    const graph = localGraph()
+    const view = buildOrganizationView(graph, options)
+    expect(view.incomplete).toBe(false)
+    expect(view.generalIssueCount).toBeGreaterThan(0)
+    expect(view.issues.every(issue => issue.code === 'E009')).toBe(true)
+    expect(view.nodes.every(n => n.status === 'valid')).toBe(true)
+    expect(buildOrganizationView(graph, corporate).incomplete).toBe(true)
+    expect(buildOrganizationView(graph, { ...options, levels: 'corporate' }).incomplete).toBe(true)
+    const invalid = buildOrganizationView(localGraph('Enlace', 'Inexistente'), options)
+    expect(invalid.incomplete).toBe(true)
+    expect(invalid.issues.some(issue => issue.code === 'E002' && issue.id === 'Uno')).toBe(true)
+  })
+
+  it('mantiene un ciclo interno bloqueado y fuera del selector de superiores', () => {
+    const graph = localGraph('Equipo')
+    expect(divisionSuperiors(graph, 'Norte')).toEqual([])
+    const view = buildOrganizationView(graph, north)
+    expect(view.incomplete).toBe(true)
+    expect(node(view, 'Uno')).toMatchObject({ status: 'blocked', level: null })
+    expect(buildOrganizationView(graph, base).incomplete).toBe(true)
+  })
+
+  it('conserva niveles corporativos opcionales y limita los cruces al alcance visible', () => {
+    const graph = localGraph('Enlace', 'Equipo', ['Cima'])
+    const view = buildOrganizationView(graph, { ...north, levels: 'corporate', superiorId: 'Enlace' })
+    expect(view.incomplete).toBe(false)
+    expect(node(view, 'Enlace').level).toBe(2)
+    expect(node(view, 'Equipo').level).toBe(4)
+    const direct = buildOrganizationView(graph, { ...north, superiorId: 'Cima', reports: 'direct' })
+    expect(direct).toMatchObject({ employeeCount: 2, otherDivisionIds: [] })
+    expect(node(direct, 'Equipo').level).toBe(4)
+    expect(graph.rootIds).toEqual(['Cima'])
+  })
+})
+
 describe('Selección y agrupación organizacional', () => {
   it('representa a cada empleado una vez, sin fusionar jefes ni cargos distintos', () => {
     const graph = hierarchy()
@@ -57,7 +152,7 @@ describe('Selección y agrupación organizacional', () => {
   it.each(sample('valid').expected.groupExamples!)(
     'reproduce el grupo de $position en $divisionFilter', example => {
       const { divisionFilter, ...expected } = example
-      const view = buildOrganizationView(hierarchy(), { kind: 'division', division: divisionFilter })
+      const view = buildOrganizationView(hierarchy(), { kind: 'division', division: divisionFilter, levels: 'corporate' })
       expect(node(view, example.memberIds[0])).toMatchObject({
         ...expected, kind: 'group', quantity: example.memberIds.length,
       })
@@ -105,7 +200,8 @@ describe('Selección y agrupación organizacional', () => {
     const view = buildOrganizationView(graph, { ...options, levels: 'relative' })
     expect(node(view, '00000004')).toMatchObject({ level: 1, corporateLevel: 3 })
     expect(node(view, '00000006')).toMatchObject({ level: 2, corporateLevel: 4, kind: 'person' })
-    expect(node(buildOrganizationView(graph, options), '00000006').quantity).toBe(2)
+    expect(node(buildOrganizationView(graph, options), '00000006').level).toBe(2)
+    expect(node(buildOrganizationView(graph, { ...options, levels: 'corporate' }), '00000006').quantity).toBe(2)
     expect(graph).toEqual(before)
     expect(buildOrganizationView(hierarchy('valid', true), options))
       .toEqual(buildOrganizationView(graph, options))

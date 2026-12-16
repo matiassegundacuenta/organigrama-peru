@@ -19,6 +19,8 @@ Cargar FTE → validar → reconstruir jerarquía → revisar alertas → selecc
 - Procesa XLSX con los siete campos de BUSINESS_RULES.md sin depender del nombre mensual de hoja.
 - No inventa personas, vacantes ni dependencias; no muestra DNI en organigramas.
 - Una jerarquía estable, sin duplicar empleados, con recuentos comprobables.
+- En Organigramas → Por gerencia, elegir la gerencia y el líder superior y pulsar «Confirmar líder». Para cambiarlo, seleccionar otro y pulsar «Confirmar cambio». «Restablecer líder» recupera la vista original. La selección por gerencia se revalida al reemplazar el Excel y se pierde al recargar la página.
+- Gerencias y áreas pueden consultarse y exportarse sin confirmar raíces corporativas si la estructura local está completa. El reinicio de niveles está activo por defecto. Al desmarcarlo se solicitan los niveles corporativos. La web y el PPTX distinguen contexto y procedencia de otras divisiones.
 - Cambio mensual de jefe, cargo, alta o baja reflejado al cargar el archivo completo vigente.
 - Vista web y PowerPoint se basan en el mismo modelo visual; sin cajas superpuestas, texto cortado ni conectores engañosos.
 - Solo datos ficticios en desarrollo; sin envío de registros a servidores externos.

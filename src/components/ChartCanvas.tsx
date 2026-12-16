@@ -11,7 +11,10 @@ type BoxNode = Node<{ box: VisualNode }, 'box'>
 type LinkEdge = Edge<{ link: VisualEdge }, 'link'>
 
 function Box({ data: { box } }: NodeProps<BoxNode>) {
-  const level = box.corporateLevel === null ? '' : 'Nivel corporativo ' + box.corporateLevel
+  const level = [
+    box.level !== null && 'Nivel de vista ' + box.level,
+    box.corporateLevel !== null && 'Nivel corporativo ' + box.corporateLevel,
+  ].filter(Boolean).join(' · ')
   return <div className={`chart-box ${box.isLeader ? 'leader' : box.kind} ${box.status}`} title={level}>
     <Handle type="target" position={Position.Top} />
     <strong>{box.title.join('\n')}</strong>

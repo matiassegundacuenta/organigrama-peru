@@ -16,13 +16,14 @@ const measure = (text: string) => text.length * 8
 const title = 'Organigrama corporativo'
 const regional = fixture.cases.find(item => item.id === 'functional-config')!.configuration!
 
-async function layout(options: ViewOptions = { kind: 'corporate' }, id = 'valid') {
+async function layout(options: ViewOptions = { kind: 'corporate' }, id = 'valid',
+  roots = fixture.defaultConfiguration.approvedRootIds) {
   const { headers, rows } = fixture.cases.find(item => item.id === id)!
   const book = utils.book_new()
   utils.book_append_sheet(book, utils.aoa_to_sheet([headers, ...rows]), 'FTE ficticio')
   const input = importXlsx(write(book, { type: 'array', bookType: 'xlsx' }))
   if (input.status !== 'processed') throw new Error('Falló la importación del ejemplo')
-  const { graph } = reviewSheet(input, fixture.defaultConfiguration.approvedRootIds)
+  const { graph } = reviewSheet(input, roots)
   const view = buildOrganizationView(graph, options, id === 'valid' ? { version: '1', ...regional } : undefined)
   return layoutOrganization(view, elk, measure)
 }
@@ -114,6 +115,33 @@ it('exporta solo el área seleccionada y distingue el contexto del recuento', as
   expect(slide).toContain('<a:t>Contexto</a:t>')
   expect(slide).toContain(model.employeeCount + ' colaboradores')
   expect(slide).not.toContain('Jefatura externa')
+})
+
+it('exporta los niveles locales, el contexto y la división de origen sin aprobar raíces globales', async () => {
+  const options = { kind: 'division', division: 'Operaciones' } as const
+  const heading = 'Organigrama de gerencia · Operaciones'
+  const plain = await readSlide(await layout(options, 'valid', []), heading)
+  expect(plain).toContain('Persona Ficticia 06')
+  expect(plain).not.toContain('Raíz Ficticia')
+  const model = await layout({ ...options, superiorId: '00000001' }, 'valid', [])
+  const slide = await readSlide(model, heading)
+  for (const label of [heading, 'Raíz Ficticia', 'Contexto', 'División: Dirección', 'División: Finanzas',
+    '6 colaboradores', 'Coordinadora Ficticia A', 'Analista', '2 personas']) expect(slide).toContain(label)
+  expect(slide).not.toMatch(/Persona Ficticia 06|Gerente Ficticio B/)
+  expect(model.nodes.find(n => n.quantity === 2)?.level).toBe(4)
+})
+
+it('exporta el área con un ciclo ajeno y bloquea esa misma área ante errores internos', async () => {
+  const options = { kind: 'area', division: 'Operaciones', area: 'Selección' } as const
+  const heading = 'Organigrama de área · Selección · Operaciones'
+  const slide = await readSlide(await layout(options, 'cycle', []), heading)
+  expect(slide).toContain('Persona Ficticia 06')
+  expect(slide).toContain('4 colaboradores')
+  for (const id of ['duplicate-id', 'missing-manager']) {
+    const model = await layout(options, id, [])
+    expect(model.incomplete).toBe(true)
+    expect(createPowerPoint(model, heading, measure)).toEqual({ warning: expect.stringContaining('validación') })
+  }
 })
 
 it.each(['cycle', 'duplicate-id', 'missing-manager'])('impide exportar la vista incompleta de %s', async id => {

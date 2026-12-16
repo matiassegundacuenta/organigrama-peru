@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Icon, Spreadsheet } from './components/Icon'
 import { Issues, Review } from './components/Review'
+import { normalizeText } from './engine/validation'
 import { headers, type ImportResult } from './types/employee'
 import './App.css'
 
@@ -18,6 +19,14 @@ function App() {
   const [page, setPage] = useState<Page>('upload')
   const [session, setSession] = useState<Session>({ state: 'empty' })
   const [dragging, setDragging] = useState(false)
+  const [superiors, setSuperiors] = useState(new Map<string, string>())
+  function changeSuperior(division: string, id: string) {
+    const next = new Map(superiors)
+    const key = normalizeText(division)
+    if (id) next.set(key, id)
+    else next.delete(key)
+    setSuperiors(next)
+  }
   const request = useRef(0)
   const input = useRef<HTMLInputElement>(null)
 
@@ -120,6 +129,7 @@ function App() {
         {session.state === 'loading' && <p role="status">Procesando {file?.name}…</p>}
         {session.state === 'loaded' && session.result.status === 'processed' ?
           <Review key={session.token} sheet={session.result} filename={session.file.name}
+            superiors={superiors} changeSuperior={changeSuperior}
             page={page} navigate={setPage} replace={() => setPage('upload')} /> :
           (page === 'check' || page === 'tree') && session.state !== 'loading' && <section className="panel">
             <p>Completa la carga del FTE para {page === 'tree' ? 'generar organigramas' : 'revisar los resultados'}.</p>

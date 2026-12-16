@@ -36,22 +36,24 @@ function wrap(value: string, bold: boolean, measure: MeasureText) {
 
 function box(node: ViewNode, measure: MeasureText, functional: Set<string>, roots: Set<string>): VisualNode {
   const { kind, memberIds, quantity, level, corporateLevel, status, position, fullName } = node
-  const summary = kind === 'group' || (kind === 'context' && (level ?? corporateLevel ?? 0) >= 4)
+  const summary = kind === 'group' || (kind === 'context' && (level ?? 0) >= 4)
   const title = wrap(summary ? position : fullName ?? '', true, measure)
   const count = quantity > 1 ? quantity + ' personas' : '1 persona'
-  const subtitle = wrap(summary ? count : position, false, measure)
+  const subtitle = wrap(summary ? (kind === 'context' ? '' : count) : position, false, measure)
   const reports = memberIds.filter(id => functional.has(id)).length
   const note = [
     kind === 'context' && 'Contexto',
     status === 'blocked' ? 'Bloqueado' : status === 'pending' && 'Pendiente',
-    corporateLevel === null && 'Sin nivel',
+    level === null && corporateLevel === null && kind !== 'context' && 'Sin nivel',
     reports > 0 && quantity > 1 && `Reporte funcional: ${reports} de ${quantity}`,
   ].filter(Boolean).join(' · ')
+  const notes = [note, node.originDivision && 'División: ' + node.originDivision]
+    .flatMap(value => value ? wrap(value, false, (text) => measure(text, false) * chartDesign.font.note / chartDesign.font.regular) : [])
   return {
     id: JSON.stringify([kind, ...memberIds]), kind, memberIds: [...memberIds], quantity,
     isLeader: kind === 'person' && memberIds.some(id => roots.has(id)),
-    level, corporateLevel, status, title, subtitle, note, width,
-    height: 2 * paddingY + (title.length + subtitle.length + Number(Boolean(note))) * line, x: 0, y: 0,
+    level, corporateLevel, status, title, subtitle, note: notes.join('\n'), width,
+    height: 2 * paddingY + (title.length + subtitle.length + notes.length) * line, x: 0, y: 0,
   }
 }
 

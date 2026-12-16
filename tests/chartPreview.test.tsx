@@ -3,11 +3,36 @@ import { expect, it } from 'vitest'
 import ELK from 'elkjs/lib/elk.bundled'
 import { utils, write } from 'xlsx'
 import { ChartCanvas } from '../src/components/ChartCanvas'
+import OrganizationChart from '../src/components/OrganizationChart'
+import { Review } from '../src/components/Review'
 import { layoutOrganization } from '../src/layout/layoutOrganization'
 import { importXlsx } from '../src/services/importXlsx'
 import { reviewSheet } from '../src/services/review'
 import { buildOrganizationView } from '../src/engine/organizationView'
 import fixture from './fixtures/FTE_Casos_Prueba.json'
+
+it('ofrece vistas locales y avisa si la selección de otro mes ya no es válida', () => {
+  const { headers, rows } = fixture.cases.find(item => item.id === 'valid')!
+  const book = utils.book_new()
+  utils.book_append_sheet(book, utils.aoa_to_sheet([headers, ...rows]), 'FTE ficticio')
+  const sheet = importXlsx(write(book, { type: 'array', bookType: 'xlsx' }))
+  if (sheet.status !== 'processed') throw new Error('No se importó la hoja de prueba')
+  const { graph } = reviewSheet(sheet, [])
+  const superiors = new Map([['direccion', 'ausente']])
+  const noop = () => undefined
+  const review = renderToStaticMarkup(<Review sheet={sheet} filename="Ficticio.xlsx" page="check"
+    replace={noop} navigate={noop} superiors={superiors} changeSuperior={noop} />)
+  expect(review).toContain('Ver gerencias y áreas')
+  expect(review).toContain('ya no es válido')
+  const html = renderToStaticMarkup(<OrganizationChart graph={graph} review={noop}
+    superiors={superiors} changeSuperior={noop} />)
+  expect(html).toContain('Líder superior')
+  expect(html).toContain('Confirmar cambio')
+  expect(html).toContain('Restablecer líder')
+  expect(html).toContain('ya no es un ancestro válido')
+  expect(html).toMatch(/type="checkbox" checked=""/)
+  expect(html).toContain('Otras incidencias generales')
+})
 
 it('representa el XLSX ficticio en React Flow con conectores y sin exponer identificadores', async () => {
   const { headers, rows } = fixture.cases.find(item => item.id === 'valid')!

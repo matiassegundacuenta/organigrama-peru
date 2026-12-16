@@ -3,7 +3,7 @@ import type { ExternalManager, FunctionalIssue, OrganizationConnection } from '.
 
 export type ViewOptions = (
   | { kind: 'corporate' }
-  | { kind: 'division'; division: string }
+  | { kind: 'division'; division: string; superiorId?: string }
   | { kind: 'area'; division: string; area: string }
 ) & {
   reports?: 'direct' | 'all'
@@ -11,6 +11,7 @@ export type ViewOptions = (
 }
 
 export interface ViewNode {
+  originDivision?: string
   kind: 'person' | 'group' | 'context'
   memberIds: string[]
   managerId: string | null
@@ -23,6 +24,9 @@ export interface ViewNode {
 }
 
 export interface OrganizationView {
+  invalidSuperior: boolean
+  generalIssueCount: number
+  missingCorporateLevels: boolean
   rootIds: string[]
   nodes: ViewNode[]
   employeeCount: number

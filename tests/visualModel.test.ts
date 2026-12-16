@@ -62,7 +62,7 @@ function checkGeometry({ nodes, edges, width, height }: VisualModel) {
 }
 
 describe('Modelo visual y distribución ELK', () => {
-  const options: ViewOptions[] = [corporate, division, area, { ...area, levels: 'relative' }]
+  const options: ViewOptions[] = [corporate, division, area, { ...area, levels: 'corporate' }]
   it('destaca al líder de gerencia por su raíz de vista aunque conserve el nivel corporativo', async () => {
     const view = buildOrganizationView(hierarchy(), division)
     const model = await layoutOrganization(view, elk, measure)

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { normalizeText } from '../engine/validation'
+import { divisionSuperiors } from '../engine/organizationView'
 import { reviewSheet, type Finding, type Sheet } from '../services/review'
 import { Icon } from './Icon'
 
@@ -28,7 +29,9 @@ export function Issues({ findings }: { findings: Finding[] }) {
   </section>
 }
 
-export function Review({ sheet, filename, replace, page, navigate }: {
+export function Review({ sheet, filename, replace, page, navigate, superiors, changeSuperior }: {
+  superiors: ReadonlyMap<string, string>
+  changeSuperior: (division: string, id: string) => void
   sheet: Sheet; filename: string; replace: () => void
   page: string; navigate: (page: 'check' | 'tree') => void
 }) {
@@ -36,16 +39,18 @@ export function Review({ sheet, filename, replace, page, navigate }: {
   const [approved, setApproved] = useState<string[]>([])
   const [search, setSearch] = useState('')
   const report = useMemo(() => reviewSheet(sheet, approved), [sheet, approved])
+  const invalid = useMemo(() => [...superiors].filter(([division, id]) =>
+    !divisionSuperiors(report.graph, division).some(e => e.id === id)), [report, superiors])
   const editing = !approved.length
   if (page === 'tree') {
-    if (editing) return <section className="panel">
+    if (!report.employees) return <section className="panel">
       <h2><Icon name="alert" />Estructura incompleta</h2>
-      <p>{report.employees ? 'Confirma las raíces corporativas en Validación para generar el organigrama.' :
-        'No hay colaboradores aceptados. Revisa el archivo y las incidencias.'}</p>
+      <p>No hay colaboradores aceptados. Revisa el archivo y las incidencias.</p>
       <button onClick={() => navigate('check')}>Ir a Validación</button>
     </section>
     return <Suspense fallback={<p role="status">Cargando organigramas…</p>}>
-      <OrganizationChart graph={report.graph} review={() => navigate('check')} />
+      <OrganizationChart graph={report.graph} review={() => navigate('check')}
+        superiors={superiors} changeSuperior={changeSuperior} />
     </Suspense>
   }
   if (page !== 'check') return null
@@ -61,10 +66,15 @@ export function Review({ sheet, filename, replace, page, navigate }: {
     <div role="status" className={report.complete ? 'success' : 'warning'}>
       {!sheet.rows.length ? 'La hoja está vacía. Carga un archivo con colaboradores.' :
         !report.employees ? 'Estructura incompleta. Todas las filas fueron rechazadas.' :
-        editing ? 'Estructura incompleta. Confirma las raíces para recalcular la jerarquía.' :
+        editing ? 'Jerarquía corporativa sin confirmar. Puedes revisar gerencias y áreas de forma independiente.' :
         report.complete ? 'Estructura completa. Se procesó la jerarquía.' :
         'Estructura incompleta. Revisa las incidencias pendientes, bloqueadas o rechazadas.'}
     </div>
+    {invalid.map(([division]) => <div key={division} className="warning" role="alert">
+      El líder superior de «{division}» ya no es válido para la jerarquía actual. Se usa la vista original.
+      <button onClick={() => changeSuperior(division, '')}>Restablecer líder de {division}</button>
+    </div>)}
+    {editing && report.employees > 0 && <button onClick={() => navigate('tree')}>Ver gerencias y áreas</button>}
     <div className="metrics">
       {Object.entries({
         Colaboradores: report.employees, Divisiones: report.divisions,

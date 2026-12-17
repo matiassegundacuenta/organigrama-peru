@@ -163,9 +163,11 @@ export default function OrganizationChart({ graph, children, filters, setFilters
   const view = useMemo(() => buildOrganizationView(graph, {
     kind, division, area, levels, superiorId, reports: direct ? 'direct' : 'all',
   }), [graph, kind, division, area, levels, direct, superiorId])
-  const needsRoots = levels === 'corporate' && !graph.rootIds.length
+  const provisional = view.issues.find(issue => issue.code === 'E010')
+  const details = view.issues.filter(issue => issue.code !== 'E010')
+  const needsRoots = levels === 'corporate' && !graph.rootIds.length && !provisional
   const errors = view.issues.filter(issue => issue.severity === 'error').length
-  const contextCount = view.nodes.filter(node => node.kind === 'context').length + view.externalManagers.length
+  const contextCount = view.nodes.filter(node => node.quantity === 0).length + view.externalManagers.length
   const layout = useLayout(view)
   const selection = JSON.stringify([kind, division, area, direct, levels, superiorId])
 
@@ -245,12 +247,13 @@ export default function OrganizationChart({ graph, children, filters, setFilters
     </div>}
     {view.issues.length > 0 && <div className="chart-bar">
       <span className={errors ? 'error' : 'warning'}>Errores: {errors} · Advertencias: {view.issues.length - errors}</span>
-      <details key={selection}>
+      {provisional && <span role="status" className="warning">{provisional.code} · Líder provisional. {provisional.description}</span>}
+      {details.length > 0 && <details key={selection}>
         <summary>Ver detalles</summary>
-        <ul className="scroll">{view.issues.map((issue, index) => <li key={index}>
+        <ul className="scroll">{details.map((issue, index) => <li key={index}>
           <strong>{issue.severity === 'error' ? 'Error' : 'Advertencia'}</strong> · {issue.code} · {'row' in issue && `Fila ${issue.row} · `}{issue.description}
         </li>)}</ul>
-      </details>
+      </details>}
     </div>}
     <div className="chart-bar">
       <strong>{view.employeeCount} {view.employeeCount === 1 ? 'colaborador' : 'colaboradores'}</strong>

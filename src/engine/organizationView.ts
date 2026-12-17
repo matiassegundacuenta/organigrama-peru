@@ -3,7 +3,7 @@ import type { FunctionalConfig, OrganizationConnection } from '../types/function
 import { defaultFunctionalConfig } from '../config/functionalReports'
 import { resolveFunctionalReports } from './functionalReports'
 import type { HierarchyEmployee, HierarchyResult } from '../types/hierarchy'
-import type { OrganizationView, ViewNode, ViewOptions } from '../types/organizationView'
+import type { EmployeeNode, OrganizationView, ProvisionalLeader, ViewNode, ViewOptions } from '../types/organizationView'
 import { normalizeText } from './validation'
 
 function matchesScope(employee: Employee, options: ViewOptions): boolean {
@@ -12,7 +12,14 @@ function matchesScope(employee: Employee, options: ViewOptions): boolean {
   return options.kind === 'division' || normalizeText(employee.area) === normalizeText(options.area)
 }
 
-function findRoots(graph: HierarchyResult, options: ViewOptions) {
+interface RootSelection {
+  scope: Set<string>
+  rootIds: string[]
+  unresolvedLeaderNames: string[]
+  absentLeader?: string
+}
+
+function findRoots(graph: HierarchyResult, options: ViewOptions): RootSelection {
   const scope = new Set(graph.employees.filter(e => matchesScope(e.original, options)).map(e => e.id))
   const unresolvedLeaderNames: string[] = []
   if (options.kind === 'corporate') return { scope, rootIds: [...graph.rootIds], unresolvedLeaderNames }
@@ -38,7 +45,50 @@ function findRoots(graph: HierarchyResult, options: ViewOptions) {
     if (id) rootIds.push(id)
     else unresolvedLeaderNames.push(name)
   }
-  return { scope, rootIds: rootIds.sort(), unresolvedLeaderNames: unresolvedLeaderNames.sort() }
+  // Una clave con valor null corresponde a una identidad rechazada o ambigua.
+  const [name] = unresolvedLeaderNames
+  const absentLeader = leaders.size === 1 && name && !names.has(name) ? name : undefined
+  return { scope, rootIds: rootIds.sort(), unresolvedLeaderNames: unresolvedLeaderNames.sort(), absentLeader }
+}
+
+interface ViewSource {
+  graph: HierarchyResult
+  selection: RootSelection
+  functional: ReturnType<typeof resolveFunctionalReports>
+  version: string
+}
+
+function provisionalRoot(
+  { graph, selection, functional }: ViewSource, options: Extract<ViewOptions, { kind: 'division' }>,
+) {
+  const { scope, absentLeader } = selection
+  if (!absentLeader || graph.rejectedRows.some(row => matchesScope(row.original, options))) return
+
+  // hierarchy ya propagó el extremo de cada cadena por los vínculos resueltos de F.
+  // Solo interesan extremos alcanzados desde esta división, incluso si hay cruces.
+  const members = graph.employees.filter(e => scope.has(e.id))
+  const terminals = new Set(members.map(e => e.affectedById))
+  if (terminals.has(null)) return
+  const missing = new Set(graph.issues.filter(i => i.code === 'E002').map(i => i.id))
+  const direct = new Set<string>()
+  for (const e of graph.employees) {
+    if (!terminals.has(e.id)) continue
+    if (!missing.has(e.id) || normalizeText(e.original.directManager) !== absentLeader) return
+    direct.add(e.id)
+  }
+  if (!direct.size || direct.size !== terminals.size) return
+
+  const reserved = new Set(graph.employees.map(e => e.id))
+  for (const row of graph.rejectedRows) reserved.add(row.normalized.id)
+  let id = JSON.stringify(['provisional', normalizeText(options.division), absentLeader])
+  while (reserved.has(id) || functional.externalManagers.has(id)) id += '#'
+  // El grafo está ordenado por ID, independientemente del orden de las filas.
+  const leader: ProvisionalLeader = {
+    kind: 'provisional', id, fullName: members[0].original.divisionManager, role: 'Jefe de división',
+    position: null, memberIds: [], managerId: null, level: 1, corporateLevel: null, quantity: 0, status: 'valid',
+  }
+  const employees = graph.employees.map(e => direct.has(e.id) ? { ...e, managerId: id } : e)
+  return { leader, direct, employees }
 }
 
 // Solo son elegibles ancestros comunes por vínculos jerárquicos resueltos.
@@ -94,8 +144,8 @@ function origin(employee: Employee, options: ViewOptions) {
 
 function groupMembers(
   members: HierarchyEmployee[], levels: Map<string, number>, options: ViewOptions, relative: boolean,
-): ViewNode[] {
-  const groups = new Map<string, ViewNode>()
+): EmployeeNode[] {
+  const groups = new Map<string, EmployeeNode>()
   for (const employee of members) {
     const { id, original, managerId, status, directReports } = employee
     const level = relative ? levels.get(id) ?? null : employee.level
@@ -124,11 +174,35 @@ function groupMembers(
 export function buildOrganizationView(
   graph: HierarchyResult, options: ViewOptions, config: FunctionalConfig = defaultFunctionalConfig,
 ): OrganizationView {
+  const source = {
+    graph, selection: findRoots(graph, options),
+    functional: resolveFunctionalReports(graph, config), version: config.version,
+  }
+  const candidate = options.kind === 'division' && provisionalRoot(source, options)
+  if (candidate) {
+    // Validar toda la rama, incluidos los reportes funcionales, antes de limitar la profundidad.
+    const full = assembleView(source, { ...options, reports: 'all' }, candidate)
+    if (!full.incomplete) {
+      if (options.reports !== 'direct') return full
+      const direct = assembleView(source, options, candidate)
+      if (!direct.incomplete) return direct
+    }
+  }
+  return assembleView(source, options)
+}
+
+function assembleView(
+  { graph, selection, functional, version }: ViewSource, options: ViewOptions,
+  provisional?: ReturnType<typeof provisionalRoot>,
+): OrganizationView {
   const local = options.kind !== 'corporate'
-  const relative = local && options.levels !== 'corporate'
-  const { scope, rootIds: baseRoots, unresolvedLeaderNames } = findRoots(graph, options)
+  const relative = local && (options.levels !== 'corporate' || !!provisional)
+  const { scope } = selection
+  const employees = provisional?.employees ?? graph.employees
+  const baseRoots = provisional ? [provisional.leader.id] : selection.rootIds
+  const unresolvedLeaderNames = provisional ? [] : selection.unresolvedLeaderNames
   const requested = options.kind === 'division' ? options.superiorId : undefined
-  const chains = requested && !unresolvedLeaderNames.length ? ancestorChains(graph, baseRoots) : []
+  const chains = requested && !provisional && !unresolvedLeaderNames.length ? ancestorChains(graph, baseRoots) : []
   const superior = commonAncestors(chains).find(e => e.id === requested)
   const rootIds = superior ? [superior.id] : baseRoots
   const path = new Set<string>()
@@ -142,7 +216,7 @@ export function buildOrganizationView(
   }
 
   // El superior amplía solo el camino ascendente, nunca el conjunto de ramas.
-  const eligible = options.kind === 'area' ? graph.employees.filter(e => scope.has(e.id)) : graph.employees
+  const eligible = options.kind === 'area' ? employees.filter(e => scope.has(e.id)) : employees
   const branches = selectBranches(eligible, baseRoots)
   const levels = superior ? selectBranches(eligible.filter(e => branches.has(e.id) || path.has(e.id)), rootIds) : branches
   const outsideBranchIds = [...scope].filter(id => !levels.has(id))
@@ -154,7 +228,6 @@ export function buildOrganizationView(
     return depth !== undefined || options.kind !== 'division' || path.has(e.id)
   })
   const otherDivisionIds = members.filter(e => origin(e.original, options)).map(e => e.id)
-  const functional = resolveFunctionalReports(graph, config)
   const memberIds = new Set(members.map(e => e.id))
   const reports = functional.connections.filter(edge => memberIds.has(edge.employeeId))
   const externalIds = new Set(reports.filter(edge => edge.managerType === 'external').map(edge => edge.managerId))
@@ -163,10 +236,10 @@ export function buildOrganizationView(
     .map(edge => edge.managerId))
   for (const id of path) if (!memberIds.has(id)) contextIds.add(id)
   const connections: OrganizationConnection[] = []
-  for (const { id, managerId } of graph.employees) {
+  for (const { id, managerId } of employees) {
     if (!managerId || (!memberIds.has(id) && !path.has(id))) continue
     if (options.kind === 'area' && !memberIds.has(managerId)) contextIds.add(managerId)
-    if (memberIds.has(managerId) || path.has(managerId) || options.kind === 'area') {
+    if (memberIds.has(managerId) || path.has(managerId) || options.kind === 'area' || managerId === provisional?.leader.id) {
       connections.push({ type: 'hierarchical', line: 'solid', managerId, employeeId: id })
     }
   }
@@ -183,6 +256,7 @@ export function buildOrganizationView(
     .map(e => e.id))
   const issues: OrganizationView['issues'] = graph.issues.filter(issue => {
     if (!local) return true
+    if (issue.code === 'E002' && provisional?.direct.has(issue.id)) return false
     if ('row' in issue && rejectedRows.has(issue.row)) return true
     if (!relevant.has(issue.id)) return false
     if (relative && contextIds.has(issue.id) && !scope.has(issue.id) && issue.status === 'pending') return false
@@ -203,7 +277,8 @@ export function buildOrganizationView(
     if (relative && status === 'blocked') levels.delete(e.id)
     return status === e.status ? e : { ...e, status }
   })
-  const nodes = groupMembers(visible, levels, options, relative)
+  const nodes: ViewNode[] = groupMembers(visible, levels, options, relative)
+  if (provisional) nodes.unshift(provisional.leader)
   for (const e of graph.employees) {
     if (memberIds.has(e.id) || !contextIds.has(e.id)) continue
     nodes.push({
@@ -217,13 +292,21 @@ export function buildOrganizationView(
   const functionalIssues = functional.issues.filter(issue => !local ||
     relevant.has(issue.id) || rejected.some(row => row.normalized.id === issue.id))
   issues.push(...functionalIssues)
+  const generalIssueCount = graph.issues.length + functional.issues.length - issues.length
+  if (provisional) {
+    issues.push({
+      id: provisional.leader.id, code: 'E010', severity: 'warning', status: 'notice',
+      description: 'El jefe de división no cuenta con un registro propio en el FTE. Se ha identificado mediante la columna Jefe de División. Su información laboral está pendiente de completar.' +
+        (options.levels === 'corporate' ? ' Se muestran niveles locales porque se desconocen los corporativos.' : ''),
+    })
+  }
   const missingCorporateLevels = local && !relative && nodes.some(node => node.level === null)
   return {
-    connections, externalManagers, functionalConfigVersion: config.version,
+    connections, externalManagers, functionalConfigVersion: version,
     rootIds, nodes, employeeCount: members.length, issues, affectedIds,
     unresolvedLeaderNames, outsideBranchIds, otherDivisionIds, missingCorporateLevels,
     invalidSuperior: Boolean(requested && !superior),
-    generalIssueCount: graph.issues.length + functional.issues.length - issues.length,
+    generalIssueCount,
     incomplete: !rootIds.length || (local && rootIds.length > 1) || missingCorporateLevels ||
       unresolvedLeaderNames.length > 0 || outsideBranchIds.length > 0 ||
       affectedIds.length > 0 || rejected.length > 0 || functionalIssues.length > 0,

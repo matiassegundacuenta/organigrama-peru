@@ -1,5 +1,5 @@
 import type { OrganizationConnection } from './functionalReports'
-import type { ViewNode } from './organizationView'
+import type { EmployeeNode } from './organizationView'
 
 export interface Point {
   x: number
@@ -8,13 +8,13 @@ export interface Point {
 
 export interface VisualNode extends Point {
   id: string
-  kind: ViewNode['kind'] | 'external'
+  kind: EmployeeNode['kind'] | 'external'
   isLeader: boolean
   memberIds: string[]
   quantity: number
   level: number | null
   corporateLevel: number | null
-  status: ViewNode['status']
+  status: EmployeeNode['status']
   title: string[]
   subtitle: string[]
   note: string

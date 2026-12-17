@@ -25,6 +25,10 @@ Review conserva los filtros y las raíces en memoria entre Cargar FTE y Organigr
 
 organizationView separa los descendientes de las jefaturas originales del camino contextual hasta el superior. Calcula los niveles y estados locales sin escribir en HierarchyResult. La lista de incidencias de vista y el total de las restantes se derivan del mismo grafo y la configuración funcional. visualModel calcula los saltos de línea de las notas de procedencia para pantalla y PowerPoint.
 
+En gerencia, `findRoots` distingue la ausencia en el índice global de nombres de una entrada ambigua o rechazada. Para un único nombre ausente en D, `provisionalRoot` consulta `affectedById`, que `hierarchy` propaga por los vínculos de F. Cada cadena de la división debe terminar en un E002 que declare exactamente ese nombre normalizado en F. Solo se copian los empleados de esos extremos para asignarles el identificador local. Las demás relaciones, la configuración funcional y la revisión general siguen usando los datos originales.
+
+`assembleView` comprueba la cobertura de las ramas y los bloqueos de la vista completa antes de aplicar «Reportes directos». Si falla, se descarta la propuesta y se construye la vista habitual. Si se acepta, se excluyen localmente esos E002 y se añade E010 después de calcular el total de incidencias generales. El nodo `ProvisionalLeader` tiene identificador determinista por división y responsable sin colisiones con los ID del FTE o jefes funcionales externos, lista de miembros vacía, cantidad cero, función separada del puesto y nivel corporativo nulo. `visualModel` lo representa con la caja de líder habitual y enlaza los reportes por su clave local. Ningún estado provisional se guarda entre cargas.
+
 ## Orden técnico
 Entrada XLSX -> normalización -> validación -> grafo completo -> vista/agrupación -> layout -> pantalla/exportación.
 El motor debe funcionar independientemente del navegador mediante funciones puras. Las pruebas verifican IDs, relaciones y conteos, sin necesidad de UI. Ordenación estable y configuración explícita. No mezclar grafo y colocación. Aplazar biblioteca visual y exportadores hasta su fase.

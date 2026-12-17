@@ -10,7 +10,7 @@ export type ViewOptions = (
   levels?: 'corporate' | 'relative'
 }
 
-export interface ViewNode {
+export interface EmployeeNode {
   originDivision?: string
   kind: 'person' | 'group' | 'context'
   memberIds: string[]
@@ -21,6 +21,31 @@ export interface ViewNode {
   position: string
   quantity: number
   status: HierarchyEmployee['status']
+}
+
+export interface ProvisionalLeader {
+  kind: 'provisional'
+  id: string
+  fullName: string
+  role: 'Jefe de división'
+  position: null
+  originDivision?: never
+  memberIds: string[]
+  managerId: null
+  level: 1
+  corporateLevel: null
+  quantity: 0
+  status: 'valid'
+}
+
+export type ViewNode = EmployeeNode | ProvisionalLeader
+
+interface ProvisionalNotice {
+  id: string
+  code: 'E010'
+  severity: 'warning'
+  status: 'notice'
+  description: string
 }
 
 export interface OrganizationView {
@@ -35,7 +60,7 @@ export interface OrganizationView {
   outsideBranchIds: string[]
   otherDivisionIds: string[]
   affectedIds: string[]
-  issues: (HierarchyIssue | FunctionalIssue)[]
+  issues: (HierarchyIssue | FunctionalIssue | ProvisionalNotice)[]
   functionalConfigVersion: string
   externalManagers: ExternalManager[]
   connections: OrganizationConnection[]

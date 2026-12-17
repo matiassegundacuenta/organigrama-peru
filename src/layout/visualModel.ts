@@ -35,11 +35,13 @@ function wrap(value: string, bold: boolean, measure: MeasureText) {
 }
 
 function box(node: ViewNode, measure: MeasureText, functional: Set<string>, roots: Set<string>): VisualNode {
-  const { kind, memberIds, quantity, level, corporateLevel, status, position, fullName } = node
+  const { memberIds, quantity, level, corporateLevel, status, fullName } = node
+  const kind = node.kind === 'provisional' ? 'person' : node.kind
+  const description = node.kind === 'provisional' ? node.role : node.position
   const summary = kind === 'group' || (kind === 'context' && (level ?? 0) >= 4)
-  const title = wrap(summary ? position : fullName ?? '', true, measure)
+  const title = wrap(summary ? description : fullName ?? '', true, measure)
   const count = quantity > 1 ? quantity + ' personas' : '1 persona'
-  const subtitle = wrap(summary ? (kind === 'context' ? '' : count) : position, false, measure)
+  const subtitle = wrap(summary ? (kind === 'context' ? '' : count) : description, false, measure)
   const reports = memberIds.filter(id => functional.has(id)).length
   const note = [
     kind === 'context' && 'Contexto',
@@ -50,8 +52,9 @@ function box(node: ViewNode, measure: MeasureText, functional: Set<string>, root
   const notes = [note, node.originDivision && 'División: ' + node.originDivision]
     .flatMap(value => value ? wrap(value, false, (text) => measure(text, false) * chartDesign.font.note / chartDesign.font.regular) : [])
   return {
-    id: JSON.stringify([kind, ...memberIds]), kind, memberIds: [...memberIds], quantity,
-    isLeader: kind === 'person' && memberIds.some(id => roots.has(id)),
+    id: node.kind === 'provisional' ? node.id : JSON.stringify([kind, ...memberIds]),
+    kind, memberIds: [...memberIds], quantity,
+    isLeader: node.kind === 'provisional' || (kind === 'person' && memberIds.some(id => roots.has(id))),
     level, corporateLevel, status, title, subtitle, note: notes.join('\n'), width,
     height: 2 * paddingY + (title.length + subtitle.length + notes.length) * line, x: 0, y: 0,
   }
@@ -82,11 +85,13 @@ function fitBoxes(nodes: VisualNode[], edges: VisualEdge[], measure: MeasureText
 export function buildVisualGraph(view: OrganizationView, measure: MeasureText) {
   const functional = new Set(view.connections.filter(edge => edge.type === 'functional').map(edge => edge.employeeId))
   const roots = new Set(view.rootIds)
-  const nodes = view.nodes.map(node => box(node, measure, functional, roots))
   const byMember = new Map<string, string>()
-  for (const node of nodes) {
-    for (const id of node.memberIds) byMember.set(id, node.id)
-  }
+  const nodes = view.nodes.map(node => {
+    const visual = box(node, measure, functional, roots)
+    if (node.kind === 'provisional') byMember.set(node.id, visual.id)
+    for (const id of node.memberIds) byMember.set(id, visual.id)
+    return visual
+  })
   for (const manager of view.externalManagers) {
     const id = JSON.stringify(['external', manager.id])
     const title = wrap(manager.name, true, measure)

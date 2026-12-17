@@ -17,6 +17,7 @@ import fixture from './fixtures/FTE_Casos_Prueba.json'
 import { coordinators, direct, teams } from './hybridCases'
 import { scenario, scenarios } from './distributionCases'
 import { geometry } from './distributionMetrics'
+import { division, leaderName, load, team } from './provisionalCases'
 
 const elk = new ELK()
 const measure = (text: string) => text.length * 8
@@ -375,6 +376,27 @@ async function inspectLayout(model: VisualModel) {
     standardMin: Math.min(...standard), standardMedian: median(standard),
   }
 }
+
+it('exporta la gerencia provisional con 25 FTE, cajas editables y rutas del modelo compartido', async () => {
+  const rows = team(13, 12)
+  const view = buildOrganizationView(load(rows).graph, division)
+  const model = await layoutOrganization(view, elk, measure)
+  const { pageHeight } = await inspectLayout(model)
+  const xml = await readSlide(model, 'Organigrama de gerencia · ' + division.division, pageHeight !== 7.5)
+  expect(xml).toContain('25 colaboradores · Estructura completa')
+  expect(xml).not.toMatch(/ID-TEST-|DNI|provisional|<p:pic|Funcional |Área ficticia/i)
+  expect(xml).not.toContain(view.rootIds[0])
+  const boxes = xml.match(/<p:sp>.*?<\/p:sp>/gs)!.filter(shape => shape.includes('name="Caja '))
+  expect(boxes).toHaveLength(26)
+  const leader = boxes.find(box => box.includes(leaderName))!
+  expect(leader).toContain(chartDesign.colors.leader.slice(1))
+  expect([...leader.matchAll(/<a:t>(.*?)<\/a:t>/g)].map(match => match[1]))
+    .toEqual([leaderName, 'Jefe de división'])
+  expect(xml.match(/name="Jerárquica /g)).toHaveLength(25)
+  const labels = new Map(model.nodes.map(node => [node.id, node.title.join(' ')]))
+  expect(model.edges.map(edge => [labels.get(edge.target), labels.get(edge.source)]).sort())
+    .toEqual(rows.map(row => [row.fullName, row.directManager]).sort())
+})
 
 it.each(scenarios)('exporta la distribución corporativa %s con texto y recorridos editables', async pattern => {
   const view = scenario(pattern)

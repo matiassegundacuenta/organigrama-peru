@@ -85,7 +85,7 @@
 .expanded .presentation .chart-page { max-width: calc((100dvh - 235px) * var(--chart-ratio)) }
 .chart .chart-hint {
   background: var(--chart-background);
-  color: var(--chart-context);
+  color: var(--chart-groupText);
   font: var(--chart-note)/1.4 var(--chart-font);
   margin-bottom: 2px;
 }
@@ -107,7 +107,11 @@
 .chart-box small { color: inherit; font-size: var(--chart-note) }
 .chart-box.leader { background: var(--chart-leader) }
 .chart-box.group { background: var(--chart-group); color: var(--chart-groupText) }
-.chart-box.context, .chart-box.external { background: var(--chart-context) }
+.chart-box.context, .chart-box.external { background: var(--chart-context); color: var(--chart-groupText) }
+.chart-box.regional { box-shadow: inset 0 5px var(--chart-regional) }
+.chart-key.regional::before { border-top: 6px solid var(--chart-regional) }
+.chart-key.context::before { border-top: 10px solid var(--chart-context) }
+.chart-legend { text-align: center; font: var(--chart-note)/1.5 var(--chart-font); color: var(--chart-groupText) }
 .chart-box.pending, .chart-box.blocked { outline: 3px solid var(--chart-warning); outline-offset: -3px }
 .chart-box.pending small, .chart-box.blocked small { font-weight: bold }
 .chart-box .react-flow__handle { visibility: hidden }

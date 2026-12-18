@@ -3,6 +3,7 @@ import type { ExternalManager, FunctionalIssue, OrganizationConnection } from '.
 
 export type ViewOptions = (
   | { kind: 'corporate' }
+  | { kind: 'national' }
   | { kind: 'division'; division: string; superiorId?: string }
   | { kind: 'area'; division: string; area: string }
 ) & {
@@ -11,6 +12,8 @@ export type ViewOptions = (
 }
 
 export interface EmployeeNode {
+  visualKey: string
+  regional?: boolean
   originDivision?: string
   kind: 'person' | 'group' | 'context'
   memberIds: string[]
@@ -48,13 +51,28 @@ interface ProvisionalNotice {
   description: string
 }
 
+export interface IssueImpact {
+  issue: HierarchyIssue | FunctionalIssue | ProvisionalNotice
+  effect: 'general' | 'notice' | 'blocking'
+  reason: string
+  affectedIds: string[]
+}
+
 export interface OrganizationView {
+  impacts: IssueImpact[]
   invalidSuperior: boolean
   generalIssueCount: number
   missingCorporateLevels: boolean
   rootIds: string[]
   nodes: ViewNode[]
   employeeCount: number
+  national?: { workforce: number; represented: number; unconfirmed: string[] }
+  scopeCount: number
+  linkedCount: number
+  rejectedCount: number
+  directCount: number
+  indirectCount: number
+  pending: { id: string; managerId: string | null; reason: string }[]
   incomplete: boolean
   unresolvedLeaderNames: string[]
   outsideBranchIds: string[]

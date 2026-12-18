@@ -48,8 +48,8 @@ describe('Jerarquía corporativa', () => {
     expect(employee(result, '00000004')).toMatchObject({ directReports: 4, indirectReports: 0 })
     expect(employee(result, '00000006').original.directManager).toBe('  COORDINADORA FICTICIA A  ')
     expect(issues.some(issue => issue.severity === 'error')).toBe(expected.blockingIssues)
-    expect([...new Set(issues.map(issue => issue.code))]).toEqual(expected.notices)
-    expect(issues.map(issue => issue.id)).toEqual(['00000002', '00000003', '00000010'])
+    expect([...new Set(issues.map(issue => issue.code))]).toEqual(['E004', ...expected.notices!])
+    expect(issues.map(issue => issue.id)).toEqual(['00000001', '00000002', '00000003', '00000010'])
     expect(employee(result, '00000010')).toMatchObject({ managerId: '00000004', level: 4 })
   })
 

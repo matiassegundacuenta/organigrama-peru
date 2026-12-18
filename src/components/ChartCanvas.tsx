@@ -15,7 +15,7 @@ function Box({ data: { box } }: NodeProps<BoxNode>) {
     box.level !== null && 'Nivel de vista ' + box.level,
     box.corporateLevel !== null && 'Nivel corporativo ' + box.corporateLevel,
   ].filter(Boolean).join(' · ')
-  return <div className={`chart-box ${box.isLeader ? 'leader' : box.kind} ${box.status}`} title={level}>
+  return <div className={`chart-box ${box.isLeader ? 'leader' : box.kind} ${box.status}${box.regional ? ' regional' : ''}`} title={level}>
     <Handle type="target" position={Position.Top} />
     <strong>{box.title.join('\n')}</strong>
     <span>{box.subtitle.join('\n')}</span>
@@ -47,7 +47,7 @@ function Navigation({ model, presentation }: CanvasProps) {
   const fit = useCallback((overview = false) => {
     if (!viewportInitialized || !width || !height) return
     const bounds = { x: 0, y: 0, width: model.width, height: model.height }
-    if (overflow && !overview) {
+    if (overflow && !overview && !presentation) {
       const zoom = chartDesign.minReadableZoom
       const root = model.nodes.find(node => node.isLeader) ?? model.nodes[0]
       const x = width / 2 - (root.x + root.width / 2) * zoom
@@ -57,11 +57,9 @@ function Navigation({ model, presentation }: CanvasProps) {
     }
     void setViewport(getViewportForBounds(bounds, width, height, 0.01, 1.25,
       { top: `${padding}px`, bottom: `${bottom}px`, x: `${padding}px` }))
-  }, [setViewport, model, viewportInitialized, width, height, padding, bottom, overflow])
+  }, [setViewport, model, viewportInitialized, width, height, padding, bottom, overflow, presentation])
   useEffect(() => fit(), [fit])
-  if (presentation) return overflow ? <Panel position="bottom-center" className="chart-hint">
-    Vista parcial · Arrastra para recorrer el organigrama
-  </Panel> : null
+  if (presentation) return null
   return <Panel position="bottom-left" className="chart-controls">
     <div role="group" aria-label="Navegación del organigrama"
       onKeyDown={event => {

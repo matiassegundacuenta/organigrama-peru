@@ -1,8 +1,8 @@
 // Medidas en píxeles del modelo, independientes del zoom del navegador.
 export const chartDesign = {
   colors: {
-    background: '#FFFFFF', leader: '#3D64AC', person: '#41719C', group: '#759FCC',
-    title: '#3968C0', text: '#FFFFFF', groupText: '#102743', context: '#365A82',
+    background: '#FFFFFF', leader: '#355B9B', person: '#3D7295', group: '#739BC2',
+    title: '#3968C0', text: '#FFFFFF', groupText: '#08192B', context: '#929292', regional: '#F5D76E',
     // Variante más oscura de #A1B7E1 para distinguir trazos finos sobre blanco.
     hierarchical: '#7890BF', functional: '#783C99', warning: '#EFA931',
     frameBlue: '#3968C0', frameLight: '#A1B7E1', frameViolet: '#7451A7',

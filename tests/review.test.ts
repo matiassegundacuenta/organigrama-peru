@@ -20,7 +20,7 @@ it('exige aprobación y cuenta áreas por división sin duplicar incidencias', (
   expect(reviewSheet(sheet, []).complete).toBe(false)
   const report = reviewSheet(sheet, roots)
   expect(report).toMatchObject({ complete: true, employees: 13, divisions: 3, areas: 5 })
-  expect(report.findings.map(({ issue }) => issue.code)).toEqual(['E009', 'E009', 'E009'])
+  expect(report.findings.map(({ issue }) => issue.code)).toEqual(['E004', 'E009', 'E009', 'E009'])
   expect(reviewSheet(sample('updated'), []).complete).toBe(false)
 })
 

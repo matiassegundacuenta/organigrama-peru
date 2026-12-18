@@ -133,16 +133,41 @@ export function buildHierarchy(
       continue
     }
     employees.set(id, {
-      id, original: row.original, status: row.status, managerId: null,
+      id, regional: row.regional, original: row.original, status: row.status, managerId: null,
       level: null, directReports: 0, indirectReports: 0, affectedById: null,
     })
+  }
+
+  // Una aprobación puede terminar un autorreporte, nunca romper un ciclo entre personas.
+  const checked = new Set<string>()
+  for (const start of rows) {
+    if (start.status === 'rejected' || !approved.has(start.normalized.id)) continue
+    const path = new Map<string, number>()
+    let current = start
+    while (!checked.has(current.normalized.id)) {
+      const { id, directManager } = current.normalized
+      const first = path.get(id)
+      if (first !== undefined) {
+        for (const [member, step] of path) if (step >= first) approved.delete(member)
+        break
+      }
+      path.set(id, path.size)
+      const matches = names.get(directManager)
+      if (!directManager || matches?.length !== 1 || matches[0].status === 'rejected' || matches[0] === current) break
+      current = matches[0]
+    }
+    for (const id of path.keys()) checked.add(id)
   }
 
   for (const row of rows) {
     if (row.status === 'rejected') continue
     const { id, directManager } = row.normalized
     const employee = employees.get(id)!
-    if (approved.has(id)) {
+    if (approved.has(id) && (!directManager || (names.get(directManager)?.length ?? 0) <= 1)) {
+      if (directManager && directManager === row.normalized.fullName && names.get(directManager)?.length === 1) {
+        issues.push({ id, code: 'E004', field: 'directManager', severity: 'warning', status: 'notice',
+          description: 'Autorreporte conservado como diagnóstico. Raíz corporativa aprobada sin enlace a sí misma.' })
+      }
       rootIds.push(id)
       employee.level = 1
       continue

@@ -7,7 +7,16 @@ export interface FunctionalReport {
   expectedLocalManagerId?: string | null
 }
 
+/** Autorización explícita de ubicación para una sola gerencia. */
+export interface LocalPlacement {
+  division: string
+  employeeId: string
+  expectedManagerId: string
+  managerId: string
+}
+
 export interface FunctionalConfig {
+  localPlacements?: readonly LocalPlacement[]
   version: string
   functionalReports: readonly FunctionalReport[]
 }

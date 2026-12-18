@@ -68,9 +68,9 @@ describe('Gerencia con responsable declarado en D', () => {
     expect(divisionSuperiors(graph, division.division).map(e => e.id)).toEqual([top.id])
     const view = buildOrganizationView(graph, { ...division, superiorId: top.id })
     withoutProvisional(view)
-    expect(view).toMatchObject({ incomplete: false, employeeCount: 4, rootIds: [top.id], invalidSuperior: false })
+    expect(view).toMatchObject({ incomplete: false, employeeCount: 4, rootIds: [registered.id], invalidSuperior: false })
     expect(view.nodes.find(n => n.fullName === leaderName)).toMatchObject({
-      kind: 'person', managerId: top.id, position: registered.position, memberIds: [registered.id], level: 2,
+      kind: 'person', managerId: top.id, position: registered.position, memberIds: [registered.id], level: 1,
     })
     expect(view.nodes.find(n => n.fullName === top.fullName)).toMatchObject({ kind: 'context', quantity: 0 })
     expect(view.issues.map(i => i.code)).toEqual(['E009'])
@@ -93,7 +93,9 @@ describe('Gerencia con responsable declarado en D', () => {
     for (const reports of ['all', 'direct'] as const) {
       const view = buildOrganizationView(graph, { ...division, reports })
       blocked(view)
-      expect(view).toMatchObject({ rootIds: [], connections: [], nodes: [] })
+      expect(view.rootIds).toEqual([])
+      expect(view.nodes).toHaveLength(reports === 'all' ? 182 : 0)
+      expect(view.connections).toHaveLength(reports === 'all' ? 170 : 0)
       expect(view.outsideBranchIds).toEqual(graph.employees.map(e => e.id))
       expect(view.affectedIds).toHaveLength(182)
       expect(view.issues).toEqual(graph.issues)
@@ -158,11 +160,11 @@ describe('Condiciones de recuperación y aislamiento', () => {
     const view = buildOrganizationView(graph, division)
     withoutProvisional(view)
     expect(view).toMatchObject({
-      incomplete: false, rootIds: [foreign.id], employeeCount: 4, otherDivisionIds: [foreign.id],
+      incomplete: false, rootIds: [foreign.id], employeeCount: 3, otherDivisionIds: [foreign.id],
     })
     expect(view.issues.map(i => i.code)).toEqual(['E009', 'E009', 'E009'])
     expect(view.nodes.find(n => n.fullName === leaderName)).toMatchObject({
-      position: foreign.position, originDivision: elsewhere, corporateLevel: 1,
+      kind: 'context', quantity: 0, position: foreign.position, originDivision: elsewhere, corporateLevel: 1,
     })
   })
 
@@ -219,10 +221,10 @@ describe('Condiciones de recuperación y aislamiento', () => {
     const unrelated = employee('Z', leaderName, { division: elsewhere })
     const { graph } = load([manager, child, report, unrelated])
     const view = buildOrganizationView(graph, division)
-    expect(view).toMatchObject({ incomplete: false, employeeCount: 3, otherDivisionIds: [manager.id, report.id] })
-    expect(view.issues.map(issue => issue.code)).toEqual(['E009', 'E009', 'E010'])
+    expect(view).toMatchObject({ incomplete: false, employeeCount: 1, otherDivisionIds: [manager.id] })
+    expect(view.issues.map(issue => issue.code)).toEqual(['E009', 'E010'])
     expect(view.connections).toContainEqual(expect.objectContaining({ managerId: manager.id, employeeId: child.id }))
-    expect(view.connections).toContainEqual(expect.objectContaining({ managerId: child.id, employeeId: report.id }))
+    expect(view.connections).not.toContainEqual(expect.objectContaining({ managerId: child.id, employeeId: report.id }))
   })
 
   it('mantiene la agrupación desde el cuarto nivel separada por responsable', () => {

@@ -13,6 +13,7 @@ export type Employee = Record<EmployeeField, string>
 export const fields = Object.keys(headers) as EmployeeField[]
 
 export interface EmployeeRow {
+  regional?: boolean
   row: number
   original: Employee
 }
@@ -37,7 +38,7 @@ export interface ValidationResult {
 }
 
 export type ImportResult =
-  | ({ status: 'processed'; sheet: string } & ValidationResult)
+  | ({ status: 'processed'; sheet: string; styleWarning?: string } & ValidationResult)
   | { status: 'selection-required'; sheets: string[] }
   | { status: 'invalid-headers'; sheets: { sheet: string; issues: ValidationIssue[] }[] }
   | { status: 'invalid-file' | 'unknown-sheet' }

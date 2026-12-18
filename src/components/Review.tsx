@@ -88,6 +88,7 @@ export function Review({ sheet, filename, page, navigate, superiors, changeSuper
     {report.findings.length > 0 && <p>Errores: {errors} · Advertencias: {report.findings.length - errors}</p>}
     {approved.length > 0 && <p>{report.complete ? 'Estructura corporativa completa.' :
       'Estructura corporativa incompleta. Puedes revisar cada gerencia o área por separado.'}</p>}
+    {sheet.styleWarning && <p role="status" className="warning">{sheet.styleWarning}</p>}
     <Issues findings={report.findings} />
   </section>
 }
@@ -107,7 +108,7 @@ function CorporateRoots({ accepted, approved, setApproved, selected, setSelected
   return <section className="panel">
     <h2><Icon name="tree" />Raíces corporativas</h2>
     {editing && <>
-      <p>Selecciona solo a quienes deban ocupar el nivel 1. Al confirmar se omitirá su jefe directo para esta carga.</p>
+      <p>Selecciona solo a quienes deban ocupar el nivel 1. Al confirmar se omitirá su jefe directo para esta carga, salvo si hay ambigüedad o un ciclo entre personas.</p>
       <input type="search" placeholder="Buscar por nombre, puesto o fila" aria-label="Buscar raíces"
         value={search} onChange={event => setSearch(event.target.value)} />
     </>}

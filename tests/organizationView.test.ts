@@ -63,19 +63,19 @@ describe('Configuración local de gerencias', () => {
     expect(divisionSuperiors(graph, ' NORTE ').map(e => e.id)).toEqual(['Enlace', 'Cima'])
     expect(node(plain, 'Uno')).toMatchObject({ level: 3, fullName: 'Uno', position: 'Puesto' })
     const view = buildOrganizationView(graph, { ...north, superiorId: 'Cima' })
-    expect(view).toMatchObject({ rootIds: ['Cima'], incomplete: false, employeeCount: 5, otherDivisionIds: ['Cruce'] })
-    expect(node(view, 'Cima')).toMatchObject({ kind: 'context', level: 1, quantity: 0, originDivision: 'Central' })
-    expect(node(view, 'Enlace')).toMatchObject({ kind: 'context', level: 2, managerId: 'Cima', quantity: 0 })
-    expect(node(view, 'Rama')).toMatchObject({ level: 3, fullName: 'Rama', managerId: 'Enlace' })
-    expect(node(view, 'Uno')).toMatchObject({ kind: 'group', fullName: null, level: 5, quantity: 2 })
-    expect(node(view, 'Cruce')).toMatchObject({ originDivision: 'Apoyo', quantity: 1 })
-    expect(view.nodes.flatMap(n => n.memberIds).sort()).toEqual(['Cima', 'Cruce', 'Dos', 'Enlace', 'Equipo', 'Rama', 'Uno'])
-    expect(view.connections).toHaveLength(6)
+    expect(view).toMatchObject({ rootIds: ['Rama'], incomplete: false, employeeCount: 4, otherDivisionIds: ['Cima', 'Enlace'] })
+    expect(node(view, 'Cima')).toMatchObject({ kind: 'context', level: null, quantity: 0, originDivision: 'Central' })
+    expect(node(view, 'Enlace')).toMatchObject({ kind: 'context', level: null, managerId: 'Cima', quantity: 0 })
+    expect(node(view, 'Rama')).toMatchObject({ level: 1, fullName: 'Rama', managerId: 'Enlace' })
+    expect(node(view, 'Uno')).toMatchObject({ kind: 'person', fullName: 'Uno', level: 3, quantity: 1 })
+    expect(view.nodes.some(n => n.memberIds.includes('Cruce'))).toBe(false)
+    expect(view.nodes.flatMap(n => n.memberIds).sort()).toEqual(['Cima', 'Dos', 'Enlace', 'Equipo', 'Rama', 'Uno'])
+    expect(view.connections).toHaveLength(5)
     for (const edge of view.connections) {
       expect(graph.employees.find(e => e.id === edge.employeeId)?.managerId).toBe(edge.managerId)
     }
     const changed = buildOrganizationView(graph, { ...north, superiorId: 'Enlace' })
-    expect(node(changed, 'Uno')).toMatchObject({ level: 4, quantity: 2 })
+    expect(node(changed, 'Uno')).toMatchObject({ level: 3, quantity: 1 })
     expect(buildOrganizationView(graph, south)).toEqual(other)
     expect(buildOrganizationView(graph, north)).toEqual(plain)
     expect(graph).toEqual(original)
@@ -121,8 +121,8 @@ describe('Configuración local de gerencias', () => {
     expect(node(view, 'Enlace').level).toBe(2)
     expect(node(view, 'Equipo').level).toBe(4)
     const direct = buildOrganizationView(graph, { ...north, superiorId: 'Cima', reports: 'direct' })
-    expect(direct).toMatchObject({ employeeCount: 2, otherDivisionIds: [] })
-    expect(node(direct, 'Equipo').level).toBe(4)
+    expect(direct).toMatchObject({ employeeCount: 2, otherDivisionIds: ['Cima', 'Enlace'] })
+    expect(node(direct, 'Equipo').level).toBe(2)
     expect(graph.rootIds).toEqual(['Cima'])
   })
 })
@@ -162,17 +162,18 @@ describe('Selección y agrupación organizacional', () => {
   it('mantiene los cruces entre divisiones y explicita las diferencias de clasificación', () => {
     const graph = hierarchy()
     const view = buildOrganizationView(graph, operations)
-    expect(view.employeeCount).toBe(6)
-    expect(view.otherDivisionIds).toEqual(['00000010'])
-    expect(node(view, '00000010')).toMatchObject({ managerId: '00000004', quantity: 1 })
+    expect(view.employeeCount).toBe(5)
+    expect(view.otherDivisionIds).toEqual([])
+    expect(view.nodes.some(n => n.memberIds.includes('00000010'))).toBe(false)
     const finance = buildOrganizationView(graph, { kind: 'division', division: 'Finanzas' })
     expect(finance.outsideBranchIds).toEqual(['00000010'])
+    expect(node(finance, '00000010')).toMatchObject({ managerId: '00000004', quantity: 1, level: null })
     expect(finance.incomplete).toBe(true)
   })
 
   it('incluye varios jefes externos sin contarlos ni cambiar vínculos', () => {
     const view = buildOrganizationView(hierarchy(), area)
-    expect(view.rootIds).toEqual(['00000005', '00000010'])
+    expect(view.rootIds).toEqual(['00000003', '00000004'])
     expect(view.incomplete).toBe(true)
     expect(view.employeeCount).toBe(6)
     expect(view.nodes.reduce((sum, n) => sum + n.quantity, 0)).toBe(6)
@@ -184,7 +185,7 @@ describe('Selección y agrupación organizacional', () => {
   it.each([
     { options: corporate, count: 3 },
     { options: operations, count: 2 },
-    { options: area, count: 4 },
+    { options: area, count: 2 },
   ])('limita $options.kind a raíces y reportes directos', ({ options, count }) => {
     const view = buildOrganizationView(hierarchy(), { ...options, reports: 'direct' })
     expect(view.employeeCount).toBe(count)
@@ -198,9 +199,9 @@ describe('Selección y agrupación organizacional', () => {
     const before = structuredClone(graph)
     const options = { kind: 'area', division: ' OPERACIONES ', area: 'seleccion' } as const
     const view = buildOrganizationView(graph, { ...options, levels: 'relative' })
-    expect(node(view, '00000004')).toMatchObject({ level: 1, corporateLevel: 3 })
-    expect(node(view, '00000006')).toMatchObject({ level: 2, corporateLevel: 4, kind: 'person' })
-    expect(node(buildOrganizationView(graph, options), '00000006').level).toBe(2)
+    expect(node(view, '00000004')).toMatchObject({ level: 2, corporateLevel: 3 })
+    expect(node(view, '00000006')).toMatchObject({ level: 3, corporateLevel: 4, kind: 'person' })
+    expect(node(buildOrganizationView(graph, options), '00000006').level).toBe(3)
     expect(node(buildOrganizationView(graph, { ...options, levels: 'corporate' }), '00000006').quantity).toBe(2)
     expect(graph).toEqual(before)
     expect(buildOrganizationView(hierarchy('valid', true), options))

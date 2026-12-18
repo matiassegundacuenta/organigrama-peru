@@ -125,8 +125,9 @@ it('exporta solo el área seleccionada y distingue el contexto del recuento', as
   const slide = await readSlide(model, heading)
   expect(slide).toContain(heading)
   expect(slide).toContain('<a:t>Contexto</a:t>')
-  expect(slide).toContain(model.employeeCount + ' colaboradores')
-  expect(slide).not.toContain('Jefatura externa')
+  expect(model.employeeCount).toBe(1)
+  expect(slide).toContain('1 colaborador')
+  expect(slide).not.toMatch(/Jefatura externa|Contexto externo/)
 })
 
 it('exporta los niveles locales, el contexto y la división de origen sin aprobar raíces globales', async () => {
@@ -137,10 +138,10 @@ it('exporta los niveles locales, el contexto y la división de origen sin aproba
   expect(plain).not.toContain('Raíz Ficticia')
   const model = await layout({ ...options, superiorId: '00000001' }, 'valid', [])
   const slide = await readSlide(model, heading)
-  for (const label of [heading, 'Raíz Ficticia', 'Contexto', 'División: Dirección', 'División: Finanzas',
-    '6 colaboradores', 'Coordinadora Ficticia A', 'Analista', '2 personas']) expect(slide).toContain(label)
-  expect(slide).not.toMatch(/Persona Ficticia 06|Gerente Ficticio B/)
-  expect(model.nodes.find(n => n.quantity === 2)?.level).toBe(4)
+  for (const label of [heading, 'Raíz Ficticia', 'Contexto', 'División: Dirección', '5 colaboradores',
+    'Coordinadora Ficticia A', 'Analista', 'Persona Ficticia 06']) expect(slide).toContain(label)
+  expect(slide).not.toMatch(/División: Finanzas|Gerente Ficticio B/)
+  expect(model.nodes.find(n => n.memberIds.includes('00000006'))?.level).toBe(3)
 })
 
 it('exporta el área con un ciclo ajeno y bloquea esa misma área ante errores internos', async () => {
@@ -384,14 +385,14 @@ it('exporta la gerencia provisional con 25 FTE, cajas editables y rutas del mode
   const { pageHeight } = await inspectLayout(model)
   const xml = await readSlide(model, 'Organigrama de gerencia · ' + division.division, pageHeight !== 7.5)
   expect(xml).toContain('25 colaboradores · Estructura completa')
-  expect(xml).not.toMatch(/ID-TEST-|DNI|provisional|<p:pic|Funcional |Área ficticia/i)
+  expect(xml).not.toMatch(/ID-TEST-|DNI|\[&quot;provisional|<p:pic|Funcional |Área ficticia/i)
   expect(xml).not.toContain(view.rootIds[0])
   const boxes = xml.match(/<p:sp>.*?<\/p:sp>/gs)!.filter(shape => shape.includes('name="Caja '))
   expect(boxes).toHaveLength(26)
   const leader = boxes.find(box => box.includes(leaderName))!
   expect(leader).toContain(chartDesign.colors.leader.slice(1))
   expect([...leader.matchAll(/<a:t>(.*?)<\/a:t>/g)].map(match => match[1]))
-    .toEqual([leaderName, 'Jefe de división'])
+    .toEqual([leaderName, 'Jefe de división', 'Provisional'])
   expect(xml.match(/name="Jerárquica /g)).toHaveLength(25)
   const labels = new Map(model.nodes.map(node => [node.id, node.title.join(' ')]))
   expect(model.edges.map(edge => [labels.get(edge.target), labels.get(edge.source)]).sort())

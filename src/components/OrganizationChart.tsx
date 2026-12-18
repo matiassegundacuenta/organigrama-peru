@@ -100,12 +100,12 @@ function warnings(view: OrganizationView) {
   if (view.missingCorporateLevels) messages.push('Faltan niveles corporativos. Prueba reiniciar los niveles de la vista.')
   if (!view.rootIds.length) messages.push('Sin raíz identificada')
   if (view.rootIds.length > 1) messages.push(`Raíces de la vista: ${view.rootIds.length}`)
-  if (view.unresolvedLeaderNames.length) messages.push(`Jefaturas sin resolver: ${view.unresolvedLeaderNames.length}`)
+  if (view.unresolvedLeaderNames.length) messages.push(`Confirma la jefatura en D. Referencias ambiguas o sin resolver: ${view.unresolvedLeaderNames.length}`)
   if (view.outsideBranchIds.length) messages.push(`Fuera de las ramas identificadas: ${view.outsideBranchIds.length}`)
   if (view.affectedIds.length) messages.push(`Pendientes o bloqueados: ${view.affectedIds.length}`)
   if (view.issues.some(issue => issue.code === 'E005')) messages.push('Se omiten los vínculos circulares')
   if (view.issues.some(issue => issue.status === 'rejected')) messages.push('Hay filas rechazadas')
-  if (view.issues.some(issue => issue.code === 'E008')) messages.push('Revisar configuración funcional')
+  if (view.issues.some(issue => issue.code === 'E008')) messages.push('Revisar configuración funcional o ubicación local')
   return messages.join(' · ')
 }
 
@@ -155,18 +155,20 @@ export default function OrganizationChart({ graph, children, filters, setFilters
   const areas = useMemo(() => choices(graph.employees.filter(e =>
     normalizeText(e.original.division) === normalizeText(division)).map(e => e.original.area)), [graph, division])
   const area = selectedArea || areas[0]
-  const title = kind === 'corporate' ? 'Organigrama corporativo' :
+  const selectable = kind === 'area' || kind === 'division'
+  const title = kind === 'national' ? 'Estructura directiva Perú' : kind === 'corporate' ? 'Organigrama corporativo' :
     kind === 'division' ? `Organigrama de gerencia · ${division}` : `Organigrama de área · ${area} · ${division}`
   const heading = title + (direct ? ' · Reportes directos' : '')
-  const levels = relative && kind !== 'corporate' ? 'relative' : 'corporate'
+  const levels = relative && selectable ? 'relative' : 'corporate'
   const superiorId = kind === 'division' ? superiors.get(normalizeText(division)) : undefined
   const view = useMemo(() => buildOrganizationView(graph, {
     kind, division, area, levels, superiorId, reports: direct ? 'direct' : 'all',
   }), [graph, kind, division, area, levels, direct, superiorId])
   const provisional = view.issues.find(issue => issue.code === 'E010')
-  const details = view.issues.filter(issue => issue.code !== 'E010')
-  const needsRoots = levels === 'corporate' && !graph.rootIds.length && !provisional
+  const details = view.impacts.filter(item => item.effect !== 'general' && item.issue.code !== 'E010')
+  const needsRoots = levels === 'corporate' && !graph.rootIds.length && (!provisional || kind === 'national')
   const errors = view.issues.filter(issue => issue.severity === 'error').length
+  const names = useMemo(() => new Map(graph.employees.map(e => [e.id, e.original])), [graph])
   const contextCount = view.nodes.filter(node => node.quantity === 0).length + view.externalManagers.length
   const layout = useLayout(view)
   const selection = JSON.stringify([kind, division, area, direct, levels, superiorId])
@@ -197,9 +199,10 @@ export default function OrganizationChart({ graph, children, filters, setFilters
           <option value="corporate">Corporativa</option>
           <option value="division">Por gerencia</option>
           <option value="area">Por área</option>
+          <option value="national">Estructura directiva Perú</option>
         </select>
       </label>
-      {kind !== 'corporate' && <label>Gerencia
+      {selectable && <label>Gerencia
         <select value={division} onChange={event => setFilters({ ...filters, selectedDivision: event.target.value, selectedArea: '' })}>
           {divisions.map(value => <option key={value}>{value}</option>)}
         </select>
@@ -218,7 +221,7 @@ export default function OrganizationChart({ graph, children, filters, setFilters
     </div>
     {needsRoots && <div className="chart-warning warning" role="status">
       <span><strong>Estructura incompleta. Exportación deshabilitada.</strong> Confirma las raíces para usar los niveles corporativos.
-        {kind !== 'corporate' && ' También puedes reiniciar los niveles desde la raíz de esta vista.'}</span>
+        {selectable && ' También puedes reiniciar los niveles desde la raíz de esta vista.'}</span>
       {!showOptions && <button onClick={() => {
         if (advanced.current) {
           advanced.current.open = true
@@ -228,7 +231,7 @@ export default function OrganizationChart({ graph, children, filters, setFilters
     </div>}
     <details ref={advanced} className="advanced" onToggle={event => setShowOptions(event.currentTarget.open)}>
       <summary>Opciones avanzadas</summary>
-      {kind !== 'corporate' && <div className="chart-filters">
+      {selectable && <div className="chart-filters">
         <label className="chart-relative">
           <input type="checkbox" checked={relative}
             onChange={event => setFilters({ ...filters, relative: event.target.checked })} />
@@ -245,22 +248,46 @@ export default function OrganizationChart({ graph, children, filters, setFilters
     {view.incomplete && !needsRoots && <div className="chart-warning warning" role="status">
       <span><strong>Estructura incompleta. Exportación deshabilitada.</strong> {warnings(view)}</span>
     </div>}
+    {view.national && <div className="chart-bar">
+      <strong>Directivos representados: {view.national.represented}</strong>
+      <span>Plantilla nacional válida: {view.national.workforce}</span>
+      {!!view.national.unconfirmed.length && <details>
+        <summary>Jefaturas sin enlace confirmado ({view.national.unconfirmed.length})</summary>
+        <ul className="scroll">{view.national.unconfirmed.map((name, i) => <li key={i}>{name}</li>)}</ul>
+      </details>}
+      {!!view.unresolvedLeaderNames.length && <span>Divisiones por revisar: {view.unresolvedLeaderNames.join(', ')}</span>}
+    </div>}
+    {!view.national && view.pending.length > 0 && <details key={selection + 'pending'} className="advanced">
+      <summary>Pendientes de vinculación ({view.pending.length})</summary>
+      <ul className="scroll">{view.pending.map(({ id, reason }, index) => {
+        const person = names.get(id)
+        return <li key={index}>{person?.fullName} · Jefatura declarada en F: {person?.directManager || 'Sin indicar'} · {reason}</li>
+      })}</ul>
+    </details>}
     {view.issues.length > 0 && <div className="chart-bar">
       <span className={errors ? 'error' : 'warning'}>Errores: {errors} · Advertencias: {view.issues.length - errors}</span>
       {provisional && <span role="status" className="warning">{provisional.code} · Líder provisional. {provisional.description}</span>}
       {details.length > 0 && <details key={selection}>
         <summary>Ver detalles</summary>
-        <ul className="scroll">{details.map((issue, index) => <li key={index}>
+        <ul className="scroll">{details.map(({ issue, effect, reason, affectedIds }, index) => <li key={index}>
           <strong>{issue.severity === 'error' ? 'Error' : 'Advertencia'}</strong> · {issue.code} · {'row' in issue && `Fila ${issue.row} · `}{issue.description}
+          {reason !== issue.description && <> · {reason}</>}
+          {effect === 'blocking' && <> · Bloquea la exportación</>}
+          {affectedIds.length > 0 && <> · Propios afectados: {affectedIds.length}</>}
+          {names.has(issue.id) && <> · {names.get(issue.id)?.fullName}</>}
         </li>)}</ul>
       </details>}
     </div>}
     <div className="chart-bar">
       <strong>{view.employeeCount} {view.employeeCount === 1 ? 'colaborador' : 'colaboradores'}</strong>
+      <span>Propios del ámbito: {view.scopeCount} · Vinculados: {view.linkedCount} · Directos: {view.directCount} · Indirectos: {view.indirectCount}</span>
+      <span>Cajas: {view.nodes.length + view.externalManagers.length} · Filas rechazadas: {view.rejectedCount}</span>
       {contextCount > 0 && <span>Contexto sin contar: {contextCount}</span>}
       {view.otherDivisionIds.length > 0 && <span>De otras gerencias: {view.otherDivisionIds.length}</span>}
       <span className="chart-key">Jerárquica</span>
       <span className="chart-key dotted">Funcional</span>
+      <span className="chart-key context">Contexto · 0 FTE</span>
+      <span className="chart-key regional">Regional · marca del FTE</span>
       <button onClick={() => setFilters({ ...filters, presentation: !presentation })} aria-pressed={presentation}>
         {presentation ? 'Volver a vista interactiva' : 'Presentación 16:9'}
       </button>
@@ -283,6 +310,7 @@ export default function OrganizationChart({ graph, children, filters, setFilters
             layout === 'error' ? <p role="alert">No se pudo distribuir el organigrama. Revisa la vista o vuelve a intentarlo.</p> :
             <ChartCanvas key={selection} model={layout.model} presentation={presentation} />}
         </div>
+        {presentation && layout && layout !== 'error' && <div className="chart-legend">{layout.model.footer}</div>}
       </div>
     </div>
   </section>

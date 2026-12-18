@@ -20,14 +20,14 @@ export function validateEmployees(
   const counts = new Map<string, number>()
   const result: ValidationResult = { rows: [], issues: [] }
 
-  for (const { row, original } of input) {
+  for (const { row, original, regional } of input) {
     const normalized = mapFields(field =>
       field === 'id' ? original.id.trim() : normalizeText(original[field]),
     )
     if (!fields.some(field => normalized[field])) continue
     const { id } = normalized
     if (id) counts.set(id, (counts.get(id) ?? 0) + 1)
-    result.rows.push({ row, original, normalized, status: 'valid' })
+    result.rows.push({ row, original, normalized, status: 'valid', regional })
   }
 
   // Contar primero permite bloquear también la primera aparición del DNI.

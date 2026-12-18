@@ -62,5 +62,5 @@ export function coordinators(sizes = teams, quantity = 2, variant: 'base' | 'con
     )
   }
   if (variant === 'base' || variant === 'incomplete') return view({ kind: 'corporate' }, reports, reverse)
-  return view({ kind: 'division', division, superiorId: variant === 'local' ? undefined : 'D' }, reports, reverse)
+  return view({ kind: 'division', division, levels: variant === 'local' ? 'relative' : 'corporate', superiorId: variant === 'local' ? undefined : 'D' }, reports, reverse)
 }

@@ -68,10 +68,16 @@ function addBox(page: PptxGenJS.Slide, node: VisualNode, index: number, fit: Pla
   })), {
     ...textStyle, objectName: 'Caja ' + (index + 1), shape: 'rect',
     x: fit.x(node.x), y: fit.y(node.y), w: fit.size(node.width), h: fit.size(node.height),
-    fill: { color: hex(colors[kind]) }, color: hex(kind === 'group' ? colors.groupText : colors.text),
+    fill: { color: hex(colors[kind]) }, color: hex(kind === 'group' || kind === 'context' ? colors.groupText : colors.text),
     margin: [fit.pt(box.paddingX), fit.pt(box.paddingX), fit.pt(paddingY), fit.pt(paddingY)],
     lineSpacing: fit.pt(font.line),
   })
+  if (node.regional) {
+    page.addShape('rect', {
+      objectName: 'Regional ' + (index + 1), x: fit.x(node.x), y: fit.y(node.y),
+      w: fit.size(node.width), h: fit.size(5), fill: { color: hex(colors.regional) }, line: { type: 'none' },
+    })
+  }
 }
 
 export function createPowerPoint(model: VisualModel, title: string, measure: MeasureText) {
@@ -97,9 +103,9 @@ export function createPowerPoint(model: VisualModel, title: string, measure: Mea
   model.edges.forEach((edge, i) => addEdge(page, edge, i, fit))
   model.nodes.forEach((node, i) => addBox(page, node, i, fit))
   const count = model.employeeCount
-  page.addText(`${count} ${count === 1 ? 'colaborador' : 'colaboradores'} · Estructura completa`, {
+  page.addText(model.footer ?? `${count} ${count === 1 ? 'colaborador' : 'colaboradores'} · Estructura completa`, {
     ...textStyle, objectName: 'Resumen', x: inches(inset), y: inches(slide.height - inset - font.line),
-    w: inches(contentWidth), h: inches(font.line), fontSize: points(font.note), color: hex(colors.context),
+    w: inches(contentWidth), h: inches(font.line), fontSize: points(font.note), color: hex(colors.groupText),
   })
   return { presentation, warning: fit.notice }
 }

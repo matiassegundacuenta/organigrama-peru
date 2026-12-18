@@ -5,6 +5,7 @@ export interface HierarchyConfig {
 }
 
 export interface HierarchyEmployee {
+  regional?: boolean
   id: string
   original: Employee
   managerId: string | null
@@ -24,7 +25,7 @@ export type HierarchyIssue = { id: string } & (
     } & (
       | { code: 'E002' | 'E003' | 'E004'; severity: 'error'; status: 'pending' }
       | { code: 'E005'; severity: 'error'; status: 'blocked' }
-      | { code: 'E009'; severity: 'warning'; status: 'notice' }
+      | { code: 'E004' | 'E009'; severity: 'warning'; status: 'notice' }
     )
 )
 

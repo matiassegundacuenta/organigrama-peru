@@ -7,6 +7,7 @@ export interface Point {
 }
 
 export interface VisualNode extends Point {
+  regional?: boolean
   id: string
   kind: EmployeeNode['kind'] | 'external'
   isLeader: boolean
@@ -32,6 +33,7 @@ export interface VisualEdge {
 }
 
 export interface VisualModel {
+  footer?: string
   nodes: VisualNode[]
   edges: VisualEdge[]
   employeeCount: number

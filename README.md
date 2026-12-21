@@ -5,7 +5,7 @@
 En **Organigramas**, selecciona una vista completa y pulsa **Exportar PowerPoint (.pptx)**.
 Se descarga una diapositiva 16:9 con toda la selección, independientemente del zoom y del desplazamiento.
 El organigrama se centra y se ajusta proporcionalmente. Los umbrales de 10 pt para texto principal
-y 9 pt para notas de `src/config/chartDesign.ts` son informativos. Si aparece el aviso, puedes
+y 9 pt para notas de `src/config/chartDesign.ts` son informativos. Si aparece el aviso, puedes 
 descargar el archivo y ampliar la vista con el zoom de PowerPoint. Las vistas incompletas siguen bloqueadas.
 
 Si el ajuste requiere fuentes menores de [1 pt](https://schemas.liquid-technologies.com/librarydocs/officeopenxml/2006/st_textfontsize.html),

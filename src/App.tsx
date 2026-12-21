@@ -1,19 +1,21 @@
 import { useRef, useState } from 'react'
 import { Icon, Spreadsheet } from './components/Icon'
 import { Issues, Review } from './components/Review'
+import { ValidatorSession } from './components/validator/ValidatorSession'
+import type { SheetSelection } from './services/importXlsx'
 import { normalizeText } from './engine/validation'
 import { headers, type ImportResult } from './types/employee'
 import './App.css'
 
 const pages = {
-  upload: 'Cargar FTE', tree: 'Organigramas',
+  upload: 'Cargar FTE', validator: 'Validador FTE', tree: 'Organigramas',
 }
 export type Page = keyof typeof pages
 type Session =
   | { state: 'empty' }
-  | { state: 'loading'; file: File }
+  | { state: 'loading'; filename: string }
   | { state: 'error'; message: string }
-  | { state: 'loaded'; file: File; result: ImportResult; token: number }
+  | { state: 'loaded'; filename: string; result: ImportResult; token: number; selection?: SheetSelection }
 
 function App() {
   const [page, setPage] = useState<Page>('upload')
@@ -30,21 +32,23 @@ function App() {
   const request = useRef(0)
   const input = useRef<HTMLInputElement>(null)
 
-  async function load(files: FileList | File[], sheet?: string) {
+  async function load(files: FileList | File[]) {
     const token = ++request.current
+    setSuperiors(new Map())
     const file = files[0]
     if (files.length !== 1 || !file.name.toLowerCase().endsWith('.xlsx')) {
       setSession({ state: 'error', message: 'Selecciona un solo archivo con extensión .xlsx.' })
       return
     }
-    setSession({ state: 'loading', file })
+    setSession({ state: 'loading', filename: file.name })
     try {
-      const [{ importXlsx }, buffer] = await Promise.all([
+      const [{ openXlsx }, buffer] = await Promise.all([
         import('./services/importXlsx'), file.arrayBuffer(),
       ])
       if (token !== request.current) return
-      const result = importXlsx(buffer, { sheet })
-      setSession({ state: 'loaded', file, result, token })
+      const result = openXlsx(buffer)
+      const selection = result.status === 'selection-required' ? result : undefined
+      setSession({ state: 'loaded', filename: file.name, result, token, selection })
     } catch {
       if (token === request.current) {
         setSession({ state: 'error', message: 'No se pudo leer el archivo. Vuelve a seleccionarlo.' })
@@ -52,8 +56,18 @@ function App() {
     }
   }
 
+  function selectSheet(name: string) {
+    if (session.state !== 'loaded' || !session.selection) return
+    const token = ++request.current
+    setSuperiors(new Map())
+    try {
+      setSession({ ...session, token, result: session.selection.select(name) })
+    } catch {
+      setSession({ state: 'error', message: 'No se pudo leer la hoja. Revisa el archivo.' })
+    }
+  }
+
   const result = session.state === 'loaded' ? session.result : undefined
-  const file = 'file' in session ? session.file : undefined
   const error = session.state === 'error' ? session.message :
     result?.status === 'invalid-file' || result?.status === 'unknown-sheet'
       ? 'No se pudo abrir la hoja. Verifica que sea un XLSX válido y sin contraseña.' : null
@@ -74,13 +88,15 @@ function App() {
       <header><span>People &amp; Culture <b>›</b> {pages[page]}</span>
         <span className="local"><Icon name="shield" />Procesamiento local</span>
       </header>
-      <div className="content">
+      <div className={page === 'validator' ? 'content validation-page' : 'content'}>
         <h1>{pages[page]}</h1>
-        {session.state === 'loading' && <p role="status">Procesando {file?.name}…</p>}
+        {session.state === 'loading' && <p role="status">Procesando {session.filename}…</p>}
         {session.state === 'loaded' && session.result.status === 'processed' ?
-          <Review key={session.token} sheet={session.result} filename={session.file.name}
+          <Review key={session.token} loadKey={session.token} sheet={session.result} filename={session.filename}
             superiors={superiors} changeSuperior={changeSuperior} page={page} navigate={setPage} /> :
-          page === 'tree' && session.state !== 'loading' && <section className="panel">
+          session.state !== 'loading' && <ValidatorSession active={page === 'validator'} filename={session.state === 'loaded' ? session.filename : undefined}
+            result={result} error={error} navigate={setPage} />}
+        {page === 'tree' && session.state !== 'loading' && result?.status !== 'processed' && <section className="panel">
             <p>Carga el Excel mensual para generar organigramas.</p>
             <button className="primary" onClick={() => setPage('upload')}>Cargar FTE</button>
           </section>}
@@ -114,9 +130,11 @@ function App() {
             {result?.status === 'processed' && <p>Una nueva carga descartará los datos y las raíces anteriores.</p>}
           </section>
           {error && <p role="alert">{error}</p>}
-          {result?.status === 'selection-required' && file && <section className="panel">
-            <h2>Selecciona una hoja compatible</h2>
-            {result.sheets.map(sheet => <button key={sheet} onClick={() => void load([file], sheet)}>
+          {session.state === 'loaded' && session.selection && <section className="panel">
+            <h2>{result?.status === 'processed' ? 'Cambiar de hoja' : 'Selecciona una hoja compatible'}</h2>
+            {result?.status === 'processed' && <p>El cambio reinicia los filtros y las confirmaciones.</p>}
+            {session.selection.sheets.map(sheet => <button key={sheet} onClick={() => selectSheet(sheet)}
+              disabled={result?.status === 'processed' && result.sheet === sheet}>
               <Icon name="table" />{sheet}</button>)}
           </section>}
           {result?.status === 'invalid-headers' && <>

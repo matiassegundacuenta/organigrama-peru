@@ -5,6 +5,7 @@ import { divisionSuperiors } from '../engine/organizationView'
 import { reviewSheet, type Finding, type Sheet } from '../services/review'
 import type { ChartFilters } from './OrganizationChart'
 import { Icon } from './Icon'
+import { ValidatorSession } from './validator/ValidatorSession'
 
 const OrganizationChart = lazy(() => import('./OrganizationChart'))
 
@@ -34,7 +35,8 @@ export function Issues({ findings }: { findings: Finding[] }) {
   </details>
 }
 
-export function Review({ sheet, filename, page, navigate, superiors, changeSuperior }: {
+export function Review({ sheet, filename, page, navigate, superiors, changeSuperior, loadKey }: {
+  loadKey?: number
   superiors: ReadonlyMap<string, string>
   changeSuperior: (division: string, id: string) => void
   sheet: Sheet; filename: string
@@ -49,25 +51,29 @@ export function Review({ sheet, filename, page, navigate, superiors, changeSuper
   const report = useMemo(() => reviewSheet(sheet, approved), [sheet, approved])
   const invalid = useMemo(() => [...superiors].filter(([division, id]) =>
     !divisionSuperiors(report.graph, division).some(e => e.id === id)), [report, superiors])
+  const validator = <ValidatorSession active={page === 'validator'} report={report} result={sheet}
+    filename={filename} loadKey={loadKey} navigate={navigate} />
+  if (page === 'validator') return <>{validator}</>
   if (page === 'tree') {
-    if (!report.employees) return <section className="panel">
+    if (!report.employees) return <>{validator}<section className="panel">
       <h2><Icon name="alert" />Estructura incompleta</h2>
       <p>No hay colaboradores aceptados. Revisa el archivo y las incidencias.</p>
       <button onClick={() => navigate('upload')}>Cargar FTE</button>
-    </section>
-    return <Suspense fallback={<p role="status">Cargando organigramas…</p>}>
+    </section></>
+    return <>{validator}<Suspense fallback={<p role="status">Cargando organigramas…</p>}>
       <OrganizationChart graph={report.graph} filters={filters} setFilters={setFilters}
         superiors={superiors} changeSuperior={changeSuperior}>
         <CorporateRoots accepted={report.accepted} approved={approved} setApproved={setApproved}
           selected={selected} setSelected={setSelected} search={search} setSearch={setSearch} />
       </OrganizationChart>
-    </Suspense>
+    </Suspense></>
   }
 
   const errors = report.findings.filter(({ issue }) => issue.severity === 'error').length
-  return <section className="panel">
+  return <>{validator}<section className="panel">
     <div className="bar">
       <strong>{filename} · Hoja {sheet.sheet}</strong>
+      <button onClick={() => navigate('validator')}><Icon name="validator" />Ver diagnóstico</button>
       {report.employees > 0 && <button className="primary" onClick={() => navigate('tree')}>
         <Icon name="tree" />Ver organigramas
       </button>}
@@ -90,7 +96,7 @@ export function Review({ sheet, filename, page, navigate, superiors, changeSuper
       'Estructura corporativa incompleta. Puedes revisar cada gerencia o área por separado.'}</p>}
     {sheet.styleWarning && <p role="status" className="warning">{sheet.styleWarning}</p>}
     <Issues findings={report.findings} />
-  </section>
+  </section></>
 }
 
 function CorporateRoots({ accepted, approved, setApproved, selected, setSelected, search, setSearch }: {

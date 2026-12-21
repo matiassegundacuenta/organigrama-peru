@@ -111,15 +111,20 @@ export function buildHierarchy(
   validation: ValidationResult,
   config: HierarchyConfig,
 ): HierarchyResult {
+  return buildIndexedHierarchy(validation, config).graph
+}
+
+/** La revisión necesita los mismos candidatos que resolvieron F, incluidos los rechazos. */
+export function buildIndexedHierarchy(validation: ValidationResult, config: HierarchyConfig) {
   const approved = new Set(config.approvedRootIds.map(id => id.trim()))
   const rows = [...validation.rows].sort(compareRows)
   const names = new Map<string, ValidatedRow[]>()
   const employees = new Map<string, HierarchyEmployee>()
   const rootIds: string[] = []
   const rejectedRows: ValidatedRow[] = []
-  const byRow = new Map(validation.rows.map(row => [row.row, row.normalized.id]))
+  const byRow = new Map(validation.rows.map(row => [row.row, row]))
   const issues: HierarchyIssue[] = validation.issues.map(issue => ({
-    ...issue, id: byRow.get(issue.row) ?? '',
+    ...issue, id: byRow.get(issue.row)?.normalized.id ?? '',
   }))
 
   for (const row of rows) {
@@ -178,5 +183,6 @@ export function buildHierarchy(
 
   calculateBranches(employees, issues)
   issues.sort((a, b) => compare(a.id, b.id) || compare(a.code, b.code) || compare(a.field, b.field))
-  return { employees: [...employees.values()], rootIds, rejectedRows, issues }
+  const graph: HierarchyResult = { employees: [...employees.values()], rootIds, rejectedRows, issues }
+  return { graph, byRow, byName: names, employeesById: employees }
 }

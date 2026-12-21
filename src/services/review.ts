@@ -1,6 +1,7 @@
 import { defaultFunctionalConfig } from '../config/functionalReports'
 import { resolveFunctionalReports } from '../engine/functionalReports'
-import { buildHierarchy } from '../engine/hierarchy'
+import { buildIndexedHierarchy } from '../engine/hierarchy'
+import { reviewIndexes } from '../engine/reviewIndexes'
 import { validateEmployees } from '../engine/validation'
 import type { ImportResult, ValidationIssue } from '../types/employee'
 import type { HierarchyIssue } from '../types/hierarchy'
@@ -16,7 +17,9 @@ export type Finding = {
 export function reviewSheet(sheet: Sheet, approvedRootIds: readonly string[]) {
   // La aprobación cambia la validación de jefaturas vacías.
   const validation = approvedRootIds.length ? validateEmployees(sheet.rows, approvedRootIds) : sheet
-  const graph = buildHierarchy(validation, { approvedRootIds })
+  const hierarchy = buildIndexedHierarchy(validation, { approvedRootIds })
+  const { graph } = hierarchy
+  const indexes = reviewIndexes(hierarchy, approvedRootIds)
   const functional = resolveFunctionalReports(graph, defaultFunctionalConfig)
   const accepted = validation.rows.filter(row => row.status !== 'rejected')
   const numbers = new Map(accepted.map(row => [row.normalized.id, row.row]))
@@ -28,7 +31,7 @@ export function reviewSheet(sheet: Sheet, approvedRootIds: readonly string[]) {
     !functional.issues.length
 
   return {
-    graph, complete, findings, accepted,
+    graph, complete, findings, accepted, indexes,
     rejected: graph.rejectedRows.length,
     employees: graph.employees.length,
     divisions: new Set(accepted.map(({ normalized }) => normalized.division)).size,

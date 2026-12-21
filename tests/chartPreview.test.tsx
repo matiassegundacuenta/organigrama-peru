@@ -26,11 +26,12 @@ it('usa las mismas posiciones y rutas híbridas en React Flow y en presentación
   }
 })
 
-it('limita la navegación principal a la carga y los organigramas', () => {
+it('limita la navegación principal a la carga, el validador y los organigramas', () => {
   const html = renderToStaticMarkup(<App />)
   const nav = html.match(/<nav.*?<\/nav>/)?.[0]
-  expect(nav?.match(/<button/g)).toHaveLength(2)
+  expect(nav?.match(/<button/g)).toHaveLength(3)
   expect(nav).toContain('Cargar FTE')
+  expect(nav).toContain('Validador FTE')
   expect(nav).toContain('Organigramas')
   expect(html).not.toMatch(/Validación|Exportación|Ver validación/)
 })

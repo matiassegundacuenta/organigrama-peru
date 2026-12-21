@@ -1,3 +1,5 @@
+import type { HeaderRef, SheetTrace } from './fteValidation'
+
 export const headers = {
   id: 'Dni',
   fullName: 'Apellidos y Nombres',
@@ -38,7 +40,7 @@ export interface ValidationResult {
 }
 
 export type ImportResult =
-  | ({ status: 'processed'; sheet: string; styleWarning?: string } & ValidationResult)
+  | ({ status: 'processed'; sheet: string; styleWarning?: string; trace: SheetTrace } & ValidationResult)
   | { status: 'selection-required'; sheets: string[] }
-  | { status: 'invalid-headers'; sheets: { sheet: string; issues: ValidationIssue[] }[] }
+  | { status: 'invalid-headers'; sheets: { sheet: string; issues: ValidationIssue[]; headers: HeaderRef[] }[] }
   | { status: 'invalid-file' | 'unknown-sheet' }

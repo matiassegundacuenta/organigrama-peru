@@ -98,7 +98,7 @@ td span { font-size: 13px; font-weight: 600; padding: 4px 8px; border-radius: 6p
 @media (max-width: 1020px) {
   aside { position: static; width: auto; padding: 16px }
   .brand { margin-bottom: 14px }
-  nav { grid-template-columns: repeat(2,1fr); margin: 0 }
+  nav { grid-template-columns: repeat(3,1fr); margin: 0 }
   nav button { flex-direction: column; gap: 4px; padding: 8px 0; justify-content: start }
   footer { display: none }
   main { margin: 0 }
